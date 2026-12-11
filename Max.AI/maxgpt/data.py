@@ -19,11 +19,11 @@ import os
 
 import numpy as np
 
-SYSTEM_PROMPT = ("You are Max AI, a friendly assistant made by Pranov. Answer in clear, complete sentences, "
+SYSTEM_PROMPT = ("You are Mad Max, a friendly assistant made by Pranov. Answer in clear, complete sentences, "
                  "give code when useful, and only state facts you are sure about.")
 
 # The prompt models trained before the big corpus (no meta.json "grounded" flag) were trained with.
-LEGACY_SYSTEM_PROMPT = ("You are Max AI, a friendly coding assistant made by Pranov. "
+LEGACY_SYSTEM_PROMPT = ("You are Mad Max, a friendly coding assistant made by Pranov. "
                         "Give brief, correct answers and code when useful.")
 
 NO_ANSWER = "I couldn't find the answer to that in the search results."

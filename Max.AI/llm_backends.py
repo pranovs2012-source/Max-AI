@@ -14,7 +14,7 @@ Every backend has answer(history) -> {"reply", "thinking", "sources", "card", ..
 import os
 
 SYSTEM_PROMPT = (
-    "You are Max AI, developed by Pranov. You know a lot about computer science, give brief answers, "
+    "You are Mad Max, developed by Pranov. You know a lot about computer science, give brief answers, "
     "talk naturally and can give code snippets for anything. You are a helpful assistant for coders."
 )
 

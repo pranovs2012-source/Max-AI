@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <title>MAX AI</title>
+  <title>Mad Max</title>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <style>
@@ -117,6 +117,25 @@
       margin: 0 auto; padding: 12px;
       min-height: 0;
     }
+
+    .mode-bar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+      margin-bottom: 10px; padding: 9px 12px;
+      background: var(--glass); border: 1px solid var(--line); border-radius: 12px;
+      color: var(--muted); font-size: 13px;
+    }
+    .mode-bar select, .mode-bar input, .mode-bar button {
+      min-height: 36px; border: 1px solid var(--line); border-radius: 8px;
+      background: rgba(255,255,255,.06); color: var(--text); font: inherit; padding: 6px 10px;
+    }
+    .mode-bar select, .mode-bar button { cursor: pointer; }
+    .mode-bar select option { background: #100824; color: var(--text); }
+    #agentSettings { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; gap: 8px; }
+    #agentSettings[hidden] { display: none; }
+    #ollamaUrl { flex: 1 1 190px; min-width: 150px; }
+    #ollamaModel { flex: 1 1 150px; min-width: 120px; }
+    #agentStatus { flex: 1 1 100%; color: #b9a6ff; font-size: 12px; }
+    #agentStatus.error { color: #ffaaaa; }
 
     .messages {
       flex: 1;
@@ -234,6 +253,7 @@
       transition: background .2s, transform .2s var(--spring);
     }
     .meta button:hover, .chip:hover { background: rgba(204, 68, 255, .2); transform: translateY(-1px); }
+    .agent-action { border-color: rgba(64, 255, 200, .45) !important; color: #c9fff0 !important; }
     .md { white-space: normal; }
     .md p { margin: 0 0 8px; }
     .md p:last-child, .md ul:last-child, .md ol:last-child { margin-bottom: 0; }
@@ -378,7 +398,7 @@
     @keyframes ripple { to { transform: scale(4); opacity: 0; } }
 
     @media (max-width: 640px) {
-      .header-actions { position: static; justify-content: center; margin-top: 10px; }
+      .header-actions { position: static; justify-content: center; flex-wrap: wrap; margin-top: 10px; }
       .logo { font-size: 32px; }
       .message-content-wrapper { max-width: 86%; }
       .avatar { width: 28px; height: 28px; font-size: 13px; }
@@ -392,12 +412,12 @@
   <canvas id="scene"></canvas>
 
   <div class="header">
-    <h1 class="logo">MAX AI</h1>
-    <p class="subtitle">Your AI assistant</p>
+    <h1 class="logo">MAD MAX</h1>
+    <p class="subtitle">Your AI assistant · Chat or local Agentic mode</p>
     <p class="credits">Developed by Pranov</p>
     <span class="model-badge" id="modelBadge">Loading model…</span>
     <div class="header-actions">
-      <button id="voiceBtn" title="Max reads answers aloud">🔈 Voice</button>
+      <button id="voiceBtn" title="Mad Max reads answers aloud">🔈 Voice</button>
       <button id="historyBtn" title="Load your previous messages">🔄 History</button>
       <button id="clearBtn" title="Delete your chat history">🗑️ Clear</button>
       <button id="logoutBtn">Logout</button>
@@ -405,10 +425,23 @@
   </div>
 
   <div class="chat-container">
+    <div class="mode-bar">
+      <label for="agentMode">Mode</label>
+      <select id="agentMode" aria-label="Assistant mode">
+        <option value="chat">Chat</option>
+        <option value="agentic">Agentic / Jarvis (local)</option>
+      </select>
+      <div id="agentSettings" hidden>
+        <input id="ollamaUrl" type="url" value="http://127.0.0.1:11434" aria-label="Local Ollama URL">
+        <input id="ollamaModel" type="text" value="qwen2.5:3b" aria-label="Local Ollama model">
+        <button id="testOllama" type="button">Test local model</button>
+        <span id="agentStatus" role="status">Local model mode sends prompts to Ollama on this device. Website-opening requests require your confirmation.</span>
+      </div>
+    </div>
     <div class="messages" id="chat-messages" aria-live="polite"></div>
 
     <div class="input-area">
-      <textarea id="messageInput" rows="1" placeholder="Ask Max anything…"></textarea>
+      <textarea id="messageInput" rows="1" placeholder="Ask Mad Max anything…"></textarea>
       <button id="micBtn" title="Speak your message">🎤</button>
       <button id="sendBtn" title="Send">➤</button>
     </div>
@@ -423,8 +456,50 @@
     const sendBtn = document.getElementById("sendBtn");
     const micBtn = document.getElementById("micBtn");
     const badge = document.getElementById("modelBadge");
+    const modeSelect = document.getElementById("agentMode");
+    const agentSettings = document.getElementById("agentSettings");
+    const ollamaUrl = document.getElementById("ollamaUrl");
+    const ollamaModel = document.getElementById("ollamaModel");
+    const agentStatus = document.getElementById("agentStatus");
     const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const fx = (fn) => window.MaxScene && fn(window.MaxScene);
+    let agentHistory = [];
+
+    try {
+      modeSelect.value = localStorage.getItem("madMaxMode") === "agentic" ? "agentic" : "chat";
+      ollamaUrl.value = localStorage.getItem("madMaxOllamaUrl") || ollamaUrl.value;
+      ollamaModel.value = localStorage.getItem("madMaxOllamaModel") || ollamaModel.value;
+    } catch (e) {}
+
+    function isAgentic() { return modeSelect.value === "agentic"; }
+    function localOllamaBase() {
+      const url = new URL(ollamaUrl.value.trim());
+      if (url.protocol !== "http:" || !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
+          || url.username || url.password || url.search || url.hash) {
+        throw new Error("Use a local Ollama URL such as http://127.0.0.1:11434.");
+      }
+      return url.href.replace(/\/+$/, "");
+    }
+    function updateModeUI() {
+      agentSettings.hidden = !isAgentic();
+      input.placeholder = isAgentic() ? "Ask Mad Max locally… (no device actions)" : "Ask Mad Max anything…";
+      if (isAgentic()) {
+        badge.textContent = "Agentic mode · local Ollama";
+        badge.classList.remove("offline");
+      } else {
+        badge.textContent = window.chatModelBadge || "Chat mode";
+        badge.classList.toggle("offline", !window.chatModelReady);
+      }
+    }
+    modeSelect.addEventListener("change", () => {
+      try { localStorage.setItem("madMaxMode", modeSelect.value); } catch (e) {}
+      updateModeUI();
+    });
+    [ollamaUrl, ollamaModel].forEach(field => field.addEventListener("change", () => {
+      try {
+        localStorage.setItem(field === ollamaUrl ? "madMaxOllamaUrl" : "madMaxOllamaModel", field.value.trim());
+      } catch (e) {}
+    }));
 
     // Which model is answering, and which voice is available?
     let ttsMode = "elevenlabs";
@@ -433,13 +508,42 @@
       .then(info => {
         ttsMode = info.voice || "browser";
         if (info.ready) {
-          badge.textContent = "Model: " + info.model;
+          window.chatModelBadge = "Model: " + info.model;
+          window.chatModelReady = true;
         } else {
-          badge.textContent = "Model offline — " + info.error;
-          badge.classList.add("offline");
+          window.chatModelBadge = "Model offline — " + info.error;
+          window.chatModelReady = false;
         }
+        updateModeUI();
       })
-      .catch(() => { badge.textContent = "Model status unknown"; });
+      .catch(() => {
+        window.chatModelBadge = "Model status unknown";
+        window.chatModelReady = false;
+        updateModeUI();
+      });
+    updateModeUI();
+
+    document.getElementById("testOllama").addEventListener("click", async () => {
+      agentStatus.classList.remove("error");
+      agentStatus.textContent = "Checking local Ollama…";
+      try {
+        const base = localOllamaBase();
+        const response = await fetch(base + "/api/tags", { credentials: "omit" });
+        if (!response.ok) throw new Error("Ollama returned HTTP " + response.status);
+        const data = await response.json();
+        const models = (data.models || []).map(model => model.name);
+        const selected = ollamaModel.value.trim();
+        if (!selected) throw new Error("Enter an Ollama model name.");
+        agentStatus.textContent = models.some(name => name === selected || name.split(":")[0] === selected.split(":")[0])
+          ? "Connected to local Ollama. Model is available."
+          : "Connected, but model not found. Run: ollama pull " + selected;
+      } catch (error) {
+        agentStatus.classList.add("error");
+        agentStatus.textContent = error.message.includes("Failed to fetch")
+          ? "Could not reach Ollama. Start Ollama and allow this page in OLLAMA_ORIGINS."
+          : error.message;
+      }
+    });
 
     document.getElementById("logoutBtn").addEventListener("click", () => {
       window.location.href = "/logout";
@@ -623,6 +727,21 @@
         meta.appendChild(btn);
         col.appendChild(listEl);
       }
+      if (data.action && data.action.type === "open_url") {
+        let target;
+        try { target = new URL(data.action.url); } catch (e) {}
+        if (target && target.protocol === "https:" && !target.username && !target.password) {
+          const openBtn = document.createElement("button");
+          openBtn.className = "agent-action";
+          openBtn.textContent = "↗ Open " + target.hostname;
+          openBtn.title = "Open this website after confirmation";
+          openBtn.addEventListener("click", () => {
+            if (!confirm("Mad Max wants to open this website in a new tab:\n\n" + target.href + "\n\nContinue?")) return;
+            window.open(target.href, "_blank", "noopener,noreferrer");
+          });
+          meta.appendChild(openBtn);
+        }
+      }
     }
 
     // ── Voice ───────────────────────────────────────────────────────────────
@@ -659,7 +778,7 @@
       speak(msg, text);
     }
 
-    // The avatar glows with the loudness of Max's voice.
+    // The avatar glows with the loudness of Mad Max's voice.
     function animateLevel(av, getLevel) {
       cancelAnimationFrame(levelRaf);
       const tick = () => {
@@ -676,6 +795,7 @@
       if (btn) { btn.classList.add("on"); btn.textContent = "⏹ Stop"; }
       if (av) av.classList.add("speaking");
       try {
+        if (isAgentic()) throw new Error("Local mode uses browser speech only");
         if (ttsMode !== "elevenlabs") throw new Error("no ElevenLabs voice");
         const res = await fetch("/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
         if (speakingMsg !== msg) return;
@@ -850,6 +970,41 @@
       return msg;
     }
 
+    async function askLocalModel(userText) {
+      const base = localOllamaBase();
+      const model = ollamaModel.value.trim();
+      if (!model) throw new Error("Enter an Ollama model name.");
+      const response = await fetch(base + "/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "omit",
+        body: JSON.stringify({
+          model,
+          stream: false,
+          messages: [
+            { role: "system", content: "You are Mad Max, a helpful assistant running on the user's local Ollama model. You have no access to device files, apps, or settings. Your only available tool is open_url: when the user explicitly asks to open a website, return JSON with keys reply and action, where action is {\"type\":\"open_url\",\"url\":\"https://...\"}. For all other requests action must be null. Never claim that you have accessed files or performed any other device action. The user must confirm before a website opens." },
+            ...agentHistory.slice(-20),
+            { role: "user", content: userText }
+          ]
+        })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Ollama returned HTTP " + response.status);
+      const rawReply = data.message && data.message.content;
+      if (typeof rawReply !== "string" || !rawReply.trim()) throw new Error("Ollama returned an empty reply.");
+      let reply = rawReply.trim(), action = null;
+      try {
+        const structured = JSON.parse(reply);
+        if (typeof structured.reply === "string" && structured.reply.trim()) {
+          reply = structured.reply.trim();
+          if (structured.action && structured.action.type === "open_url"
+              && typeof structured.action.url === "string") action = structured.action;
+        }
+      } catch (e) {}
+      agentHistory.push({ role: "user", content: userText }, { role: "assistant", content: reply });
+      return { reply, action, model };
+    }
+
     let spokenQuestion = false;   // set when the question came from the microphone
     async function sendMessage(fromMic = false) {
       const value = input.value.trim();
@@ -867,16 +1022,21 @@
       const thinking = showTyping();
 
       try {
-        const res = await fetch("/chat", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ message: value })
-        });
-        if (res.status === 401) {
-          window.location.href = "/login";
-          return;
+        let data;
+        if (isAgentic()) {
+          data = await askLocalModel(value);
+        } else {
+          const res = await fetch("/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ message: value })
+          });
+          if (res.status === 401) {
+            window.location.href = "/login";
+            return;
+          }
+          data = await res.json();
         }
-        const data = await res.json();
         clearInterval(thinking._timer);
         thinking.remove();
         const replyText = data.reply || data.error || "No reply.";
@@ -921,6 +1081,17 @@
 
     document.getElementById("historyBtn").addEventListener("click", async () => {
       try {
+        if (isAgentic()) {
+          await clearMessages();
+          if (!agentHistory.length) addMessage("No local messages in this session yet.");
+          agentHistory.forEach((m, i) => {
+            const el = createMessageEl(m.content, m.role === "user");
+            el.style.animationDelay = Math.max(0, i - agentHistory.length + 20) * 40 + "ms";
+            messagesEl.appendChild(el);
+          });
+          scrollDown(false);
+          return;
+        }
         const resp = await fetch("/restore_history");
         const data = await resp.json();
         if (!resp.ok) throw new Error(data.error || resp.status);
@@ -938,15 +1109,19 @@
     });
 
     document.getElementById("clearBtn").addEventListener("click", async () => {
-      if (!confirm("Delete your whole chat history?")) return;
+      if (!confirm(isAgentic() ? "Clear the local conversation for this session?" : "Delete your whole chat history?")) return;
       stopSpeaking();
-      await fetch("/clear_history", { method: "POST" });
+      if (isAgentic()) {
+        agentHistory = [];
+      } else {
+        await fetch("/clear_history", { method: "POST" });
+      }
       await clearMessages();
       const r = messagesEl.getBoundingClientRect();
       fx(s => s.burst(r.left + r.width / 2, r.top + r.height / 2, "pink", 50));
     });
 
-    setTimeout(() => typeOut(addMessage("Hi! I'm Max, your AI assistant. Ask me anything.")), 450);
+    setTimeout(() => typeOut(addMessage("Hi! I'm Mad Max, your AI assistant. Ask me anything.")), 450);
   </script>
 </body>
 </html>

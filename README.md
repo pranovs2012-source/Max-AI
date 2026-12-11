@@ -1,7 +1,7 @@
-# Max-AI 🤖
+# Mad Max 🤖
 
-Max is an AI assistant created by **Pranov**, powered by **MaxGPT**, a transformer language
-model built and trained for Max. It helps with programming, computer science, science,
+Mad Max is an AI assistant created by **Pranov**, powered by **MaxGPT**, a transformer language
+model built and trained for Mad Max. It helps with programming, computer science, science,
 geography, history and everyday questions.
 
 ---
@@ -30,6 +30,8 @@ geography, history and everyday questions.
 - Email + password login and optional Google sign-in
 - Optional **local GGUF backend**: run any open-weight model (Llama, Qwen, Mistral…) on your
   own computer through llama.cpp
+- **Agentic / Jarvis mode**: chat with a local Ollama model such as Qwen; prompts and session
+  history stay in the browser and are sent directly to your local Ollama service
 
 ---
 
@@ -95,15 +97,44 @@ or ask with the 🎤 microphone and Max answers out loud. Without a key, the bro
 
 ---
 
-## ▲ Deploying on Vercel
-The repository is ready for Vercel: `api/index.py` serves the Flask app, `vercel.json` routes
-every request to it (with up to 30 s per request for web lookups) and the root `requirements.txt`
-lists what Vercel installs. Every push to `main` redeploys automatically.
+## 🧠 Agentic / Jarvis mode (local Ollama)
+Install [Ollama](https://ollama.com/) and pull a local model:
+```bash
+ollama pull qwen2.5:3b
+```
 
-In the Vercel project settings → **Environment Variables**, add:
-- `FLASK_SECRET_KEY` — any long random string (keeps users logged in)
-- `DATABASE_URL` — your Neon / Supabase Postgres connection string
-- `ELEVENLABS_API_KEY` — for Max's voice (optional)
+Open Mad Max in a browser, choose **Agentic / Jarvis (local)**, keep the default
+`http://127.0.0.1:11434` URL, and enter the installed model name. If the browser blocks the request,
+configure Ollama's `OLLAMA_ORIGINS` to allow the exact origin serving Mad Max (for a local run,
+`http://127.0.0.1:5000`), then restart Ollama. The **Test local model** button checks the connection.
+
+This mode sends prompts to the Ollama API on the local loopback interface. Its conversation is kept
+in browser memory for the current page session and is not sent to Mad Max's chat server or database;
+speech uses the browser's local speech synthesis. Its only action is opening an HTTPS website after
+you review the URL and confirm. It cannot browse device files, launch apps, or change device settings.
+Ollama must be running on the same device as the browser.
+
+---
+
+## ▲ Deploying on Vercel
+The repository is configured for Vercel: `api/index.py` serves Flask, `vercel.json` rewrites
+requests to that function, and the root `requirements.txt` lists its dependencies. To deploy:
+
+1. Import this GitHub repository in the Vercel dashboard and keep the project root set to `/`.
+   Vercel detects the Python function; no separate frontend build command is needed.
+2. Before deploying, add these **Production** environment variables in Project Settings:
+   - `FLASK_SECRET_KEY` — a long, random secret for stable login sessions.
+   - `DATABASE_URL` — a Neon, Supabase, or other reachable PostgreSQL connection string.
+   - `GOOGLE_CLIENT_ID` — only if enabling Google sign-in.
+   - `ELEVENLABS_API_KEY` — optional, for hosted text-to-speech.
+3. Deploy. When Git integration is enabled, pushes to the configured production branch deploy
+   automatically; Preview deployments use the Preview environment variables.
+
+Agentic / Jarvis mode runs Ollama in the user's browser and does not require an Ollama model on
+Vercel. For a deployed HTTPS site, Ollama must still run on the same device as the browser and
+allow the exact Vercel origin through its local `OLLAMA_ORIGINS` setting. Do not expose the Ollama
+service publicly. The Vercel function handles regular chat, login, and optional hosted voice; use
+PostgreSQL because serverless local files are not persistent.
 
 ---
 
