@@ -69,6 +69,10 @@ class _Conn:
 
 
 def init():
+    if os.environ.get("VERCEL") and not URL:
+        raise RuntimeError(
+            "Persistent accounts require DATABASE_URL on Vercel; serverless SQLite storage is temporary."
+        )
     with connect() as db:
         if KIND == "postgres":
             db.execute("""CREATE TABLE IF NOT EXISTS usersdb (
@@ -97,8 +101,9 @@ def init():
 
 
 def get_password_hash(email):
+    email = email.strip().lower()
     with connect() as db:
-        row = db.execute("SELECT password FROM usersdb WHERE email = ?", (email,)).fetchone()
+        row = db.execute("SELECT password FROM usersdb WHERE lower(email) = ?", (email,)).fetchone()
     return row[0] if row else None
 
 
@@ -108,8 +113,11 @@ def user_exists(email):
 
 def create_user(email, password_hash):
     """Returns False if the email is already registered."""
+    email = email.strip().lower()
     try:
         with connect() as db:
+            if db.execute("SELECT 1 FROM usersdb WHERE lower(email) = ?", (email,)).fetchone():
+                return False
             db.execute("INSERT INTO usersdb (email, password) VALUES (?, ?)", (email, password_hash))
         return True
     except IntegrityError:
@@ -117,20 +125,23 @@ def create_user(email, password_hash):
 
 
 def save_message(email, role, content):
+    email = email.strip().lower()
     with connect() as db:
         db.execute("INSERT INTO chat_history (email, role, content) VALUES (?, ?, ?)", (email, role, content))
 
 
 def load_messages(email, limit=None):
+    email = email.strip().lower()
     with connect() as db:
         if limit:
             rows = db.execute("SELECT role, content FROM (SELECT id, role, content FROM chat_history "
-                              "WHERE email = ? ORDER BY id DESC LIMIT ?) recent ORDER BY id", (email, limit)).fetchall()
+                              "WHERE lower(email) = ? ORDER BY id DESC LIMIT ?) recent ORDER BY id", (email, limit)).fetchall()
         else:
-            rows = db.execute("SELECT role, content FROM chat_history WHERE email = ? ORDER BY id", (email,)).fetchall()
+            rows = db.execute("SELECT role, content FROM chat_history WHERE lower(email) = ? ORDER BY id", (email,)).fetchall()
     return [{"role": r, "content": c} for r, c in rows]
 
 
 def clear_messages(email):
+    email = email.strip().lower()
     with connect() as db:
-        db.execute("DELETE FROM chat_history WHERE email = ?", (email,))
+        db.execute("DELETE FROM chat_history WHERE lower(email) = ?", (email,))

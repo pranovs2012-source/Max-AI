@@ -77,8 +77,9 @@ Tables are created automatically on first start. To bring over accounts from the
 cd Max.AI
 DATABASE_URL=postgresql://... python migrate_to_postgres.py      # copies maxlog.db users + history
 ```
-Without `DATABASE_URL` the app falls back to a local SQLite file (on Vercel a temporary one), so
-connect Postgres for permanent accounts.
+Without `DATABASE_URL` the app uses a local SQLite file for development. On Vercel it refuses
+database-backed requests instead of silently writing accounts to temporary serverless storage.
+Configure `DATABASE_URL` before deploying to keep accounts and chat history across instances.
 
 ---
 
@@ -200,9 +201,9 @@ python MAX_AI.py
 
 ---
 
-## 🔑 Environment variables (all optional)
+## 🔑 Environment variables
 ```bash
-FLASK_SECRET_KEY=a_long_random_string    # keeps logins valid across restarts
+FLASK_SECRET_KEY=a_long_random_string    # required in production; keeps logins valid across restarts
 GOOGLE_CLIENT_ID=your_google_client_id   # for Google sign-in
 MAX_AI_BACKEND=maxgpt                    # or gguf
 MAXGPT_TEMPERATURE=0.6                   # lower = more focused answers

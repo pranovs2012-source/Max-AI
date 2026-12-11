@@ -24,6 +24,7 @@
   canvas.setAttribute("aria-hidden", "true");
   Object.assign(canvas.style, { position: "fixed", inset: "0", zIndex: "0", pointerEvents: "none" });
   const ctx = canvas.getContext("2d", { alpha: false });
+  if (!ctx) return;
 
   let W = 0, H = 0, DPR = 1, sc = 1;
   // Start a little lower on high-DPI screens of small devices; the loop adjusts from there.
@@ -499,9 +500,15 @@
   }
 
   // ── Loop ───────────────────────────────────────────────────────────────────
-  let last = performance.now(), frameF = 1, workAvg = 6, goodTime = 0, running = true;
+  let last = performance.now(), frameF = 1, workAvg = 6, goodTime = 0, running = true, rafId = 0;
+
+  function scheduleFrame() {
+    if (running && !document.hidden && !rafId) rafId = requestAnimationFrame(frame);
+  }
 
   function frame(now) {
+    rafId = 0;
+    if (document.hidden) return;
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now; clock += dt;
     const f = dt * 60; frameF = f;
@@ -527,7 +534,7 @@
     drawRings(dt);
 
     adapt(performance.now() - start, dt);
-    if (running) requestAnimationFrame(frame);
+    scheduleFrame();
   }
 
   // Lower the canvas resolution when frames are slow, raise it again when there is headroom.
@@ -573,7 +580,17 @@
     mouse.tx = (e.clientX / W) * 2 - 1; mouse.ty = (e.clientY / H) * 2 - 1;
     mouse.px = e.clientX; mouse.py = e.clientY; mouse.moved++;
   }, { passive: true });
-  document.addEventListener("visibilitychange", () => { last = performance.now(); });
+  document.addEventListener("visibilitychange", () => {
+    last = performance.now();
+    if (document.hidden && rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    } else if (REDUCED) {
+      frame(performance.now());
+    } else {
+      scheduleFrame();
+    }
+  });
 
   window.MaxScene = {
     /** Particle burst and shock ring at a screen point. color: purple | blue | orange | pink */
@@ -599,7 +616,7 @@
     frame(performance.now());
     window.addEventListener("resize", () => frame(performance.now()));
   } else {
-    requestAnimationFrame((t) => { last = t; frame(t); });
+    scheduleFrame();
   }
 })();
 </script>

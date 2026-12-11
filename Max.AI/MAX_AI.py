@@ -15,7 +15,7 @@ TEMPLATE_DIR = os.path.join(HERE, "Templates" if os.path.isdir(os.path.join(HERE
 HISTORY_TURNS = 10  # how many recent messages are sent to the model as context
 
 app = Flask(__name__, template_folder=TEMPLATE_DIR)
-# Set FLASK_SECRET_KEY in production so logins survive restarts.
+_missing_secret_key = bool(os.environ.get("VERCEL") and not os.environ.get("FLASK_SECRET_KEY"))
 app.secret_key = os.environ.get("FLASK_SECRET_KEY") or secrets.token_hex(32)
 
 _db_error, _db_checked = None, 0.0
@@ -38,6 +38,11 @@ _init_database()
 def require_database():
     if _db_error and time.time() - _db_checked > 10:
         _init_database()          # retry: hosted databases can be waking up from sleep
+    if _missing_secret_key and request.endpoint not in ("model_info", "static"):
+        message = "Set FLASK_SECRET_KEY in the deployment environment to keep login sessions valid."
+        if request.endpoint in ("login", "register"):
+            return render_template(f"{request.endpoint}.html", error=message), 503
+        return jsonify({"error": message}), 503
     if _db_error and request.endpoint not in ("model_info", "static"):
         if request.endpoint in ("login", "register"):
             return render_template(f"{request.endpoint}.html", error=_db_error), 503
@@ -52,7 +57,7 @@ def index():
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
-        email = request.form.get("email")
+        email = (request.form.get("email") or "").strip().lower()
         password = request.form.get("password")
         if not email or not password:
             return render_template("login.html", error="Email and password required")
@@ -67,7 +72,7 @@ def login():
 @app.route("/register", methods=["GET", "POST"])
 def register():
     if request.method == "POST":
-        email = request.form.get("email")
+        email = (request.form.get("email") or "").strip().lower()
         password = request.form.get("password")
         confirm_password = request.form.get("confirm_password")
         if not email or not password or not confirm_password:
@@ -93,7 +98,9 @@ def google_auth():
         return jsonify({"error": "Invalid token"}), 401
     except ImportError:
         return jsonify({"error": "Google login needs: pip install google-auth"}), 500
-    email = idinfo.get("email")
+    email = (idinfo.get("email") or "").strip().lower()
+    if not email:
+        return jsonify({"error": "Google account did not provide an email address"}), 401
     if not database.user_exists(email):
         # random password: Google users can't log in with a guessable one
         database.create_user(email, generate_password_hash(secrets.token_urlsafe(32)))

@@ -29,11 +29,18 @@ class DatabaseContract:
     def test_users(self):
         db = self.db
         email = f"{uuid.uuid4().hex}@test.dev"
-        self.assertFalse(db.user_exists(email))
-        self.assertTrue(db.create_user(email, "hash1"))
-        self.assertFalse(db.create_user(email, "hash2"))       # duplicate email is refused
-        self.assertEqual(db.get_password_hash(email), "hash1")
+        with db.connect() as conn:
+            conn.execute("INSERT INTO usersdb (email, password) VALUES (?, ?)", (email.upper(), "legacy-hash"))
+        self.assertFalse(db.create_user(email, "hash1"))
+        self.assertEqual(db.get_password_hash(email), "legacy-hash")
         self.assertTrue(db.user_exists(email))
+
+        fresh_email = f"{uuid.uuid4().hex}@test.dev"
+        self.assertFalse(db.user_exists(fresh_email))
+        self.assertTrue(db.create_user(f"  {fresh_email.upper()}  ", "hash1"))
+        self.assertFalse(db.create_user(fresh_email, "hash2")) # duplicate email is refused
+        self.assertEqual(db.get_password_hash(fresh_email.upper()), "hash1")
+        self.assertTrue(db.user_exists(fresh_email))
 
     def test_messages(self):
         db = self.db
@@ -79,6 +86,17 @@ class UrlTest(unittest.TestCase):
                          "postgresql://u:p@ep-x.neon.tech/neondb?sslmode=require")
         self.assertEqual(db._postgres_url("postgresql://u:p@h/db?sslmode=disable"), "postgresql://u:p@h/db?sslmode=disable")
         self.assertEqual(db._postgres_url("postgresql://u@localhost:5432/db"), "postgresql://u@localhost:5432/db")
+
+    def test_vercel_requires_persistent_database(self):
+        db = load_database()
+        os.environ["VERCEL"] = "1"
+        try:
+            with self.assertRaisesRegex(RuntimeError, "Persistent accounts require DATABASE_URL"):
+                db.init()
+        finally:
+            os.environ.pop("VERCEL", None)
+            import database
+            importlib.reload(database)
 
 
 if __name__ == "__main__":
