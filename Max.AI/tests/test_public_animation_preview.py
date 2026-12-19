@@ -39,6 +39,10 @@ class PublicAnimationPreviewTest(unittest.TestCase):
         self.assertIn(b"chat-messages", response.data)
         self.assertIn(b'value="chat" disabled', response.data)
         self.assertIn(b'value="agentic" selected', response.data)
+        self.assertIn(b'body class="jarvis-mode"', response.data)
+        self.assertIn(b'id="jarvisOrb"', response.data)
+        self.assertIn(b'id="jarvisMic"', response.data)
+        self.assertIn(b'aria-live="polite"', response.data)
         self.assertIn(b"const DEMO_MODE = true", response.data)
 
     def test_missing_secret_redirects_account_pages_and_blocks_chat(self):

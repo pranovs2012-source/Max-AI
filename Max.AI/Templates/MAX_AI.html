@@ -118,6 +118,41 @@
       min-height: 0;
     }
 
+    .jarvis-view {
+      position: fixed; inset: 0; z-index: 2; display: none; place-items: center;
+      pointer-events: none;
+    }
+    body.jarvis-mode .header, body.jarvis-mode .chat-container { display: none !important; }
+    body.jarvis-mode .jarvis-view { display: grid; }
+    .jarvis-orb {
+      position: relative; display: grid; place-items: center;
+      width: min(68vw, 52vh, 360px); aspect-ratio: 1; border-radius: 50%;
+      background: radial-gradient(circle at 50% 45%, rgba(255,255,255,.92) 0 1%, rgba(104,221,255,.7) 4%, rgba(128,53,255,.45) 22%, rgba(35,12,83,.28) 54%, transparent 72%);
+      box-shadow: 0 0 55px rgba(137,75,255,.32), inset 0 0 38px rgba(102,208,255,.2);
+      transition: transform 80ms linear, filter .3s ease;
+      animation: jarvisIdle 4s ease-in-out infinite;
+    }
+    .jarvis-orb::before, .jarvis-orb::after {
+      content: ""; position: absolute; inset: 7%; border: 1px solid rgba(123,216,255,.45);
+      border-radius: 50%; box-shadow: 0 0 26px rgba(88,164,255,.2);
+      animation: jarvisRing 8s linear infinite;
+    }
+    .jarvis-orb::after {
+      inset: 17%; border-color: rgba(209,143,255,.4); animation-duration: 5s; animation-direction: reverse;
+    }
+    .jarvis-orb.listening { filter: brightness(1.25) saturate(1.3); }
+    .jarvis-orb.listening::before { border-color: rgba(107,255,225,.8); }
+    .jarvis-orb.speaking { filter: brightness(1.35); }
+    .jarvis-mic {
+      position: relative; z-index: 1; pointer-events: auto;
+      width: 62px; height: 62px; border: 1px solid rgba(255,255,255,.5); border-radius: 50%;
+      background: rgba(8,4,24,.55); color: white; font-size: 24px; cursor: pointer;
+      box-shadow: 0 0 24px rgba(117,204,255,.28); backdrop-filter: blur(8px);
+    }
+    .jarvis-mic:hover, .jarvis-mic[aria-pressed="true"] { background: rgba(44,131,184,.65); box-shadow: 0 0 34px rgba(64,255,200,.55); }
+    @keyframes jarvisIdle { 50% { filter: brightness(1.14); } }
+    @keyframes jarvisRing { to { transform: rotate(360deg) scale(1.04); } }
+
     .mode-bar {
       display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
       margin-bottom: 10px; padding: 9px 12px;
@@ -412,7 +447,7 @@
     }
   </style>
 </head>
-<body>
+<body class="{% if demo_mode %}jarvis-mode{% endif %}">
   <canvas id="scene"></canvas>
 
   <div class="header">
@@ -456,6 +491,13 @@
     </div>
   </div>
 
+  <section class="jarvis-view" id="jarvisView" aria-label="Jarvis voice mode">
+    <div class="jarvis-orb" id="jarvisOrb">
+      <button class="jarvis-mic" id="jarvisMic" type="button" aria-label="Start speaking" aria-pressed="false">🎙️</button>
+    </div>
+    <p class="sr-only" id="jarvisStatus" role="status" aria-live="polite">Tap the microphone to start a voice conversation.</p>
+  </section>
+
   <script>window.MAX_SCENE_MODE = "ambient";</script>
   {% include "_scene.html" %}
 
@@ -471,6 +513,9 @@
     const ollamaModel = document.getElementById("ollamaModel");
     const agentStatus = document.getElementById("agentStatus");
     const DEMO_MODE = {{ 'true' if demo_mode else 'false' }};
+    const jarvisOrb = document.getElementById("jarvisOrb");
+    const jarvisMic = document.getElementById("jarvisMic");
+    const jarvisStatus = document.getElementById("jarvisStatus");
     const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const fx = (fn) => window.MaxScene && fn(window.MaxScene);
     let agentHistory = [];
@@ -491,6 +536,7 @@
       return url.href.replace(/\/+$/, "");
     }
     function updateModeUI() {
+      document.body.classList.toggle("jarvis-mode", isAgentic());
       agentSettings.hidden = !isAgentic();
       input.placeholder = isAgentic() ? "Ask Mad Max locally… (no device actions)" : "Ask Mad Max anything…";
       if (isAgentic()) {
@@ -504,6 +550,18 @@
     modeSelect.addEventListener("change", () => {
       try { localStorage.setItem("madMaxMode", modeSelect.value); } catch (e) {}
       updateModeUI();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || !document.body.classList.contains("jarvis-mode")) return;
+      if (micActive && recognition) recognition.stop();
+      stopSpeaking();
+      if (DEMO_MODE) {
+        window.location.href = "/";
+      } else {
+        modeSelect.value = "chat";
+        try { localStorage.setItem("madMaxMode", "chat"); } catch (e) {}
+        updateModeUI();
+      }
     });
     [ollamaUrl, ollamaModel].forEach(field => field.addEventListener("change", () => {
       try {
@@ -589,6 +647,51 @@
     // Speech recognition (if the browser supports it)
     let recognition = null;
     let micActive = false;
+    let jarvisStream = null, jarvisAudioContext = null, jarvisAnalyser = null, jarvisFrame = 0;
+    function setJarvisLevel(level) {
+      if (!jarvisOrb) return;
+      const bounded = Math.max(0, Math.min(1, level));
+      jarvisOrb.style.setProperty("--level", bounded.toFixed(3));
+      jarvisOrb.style.transform = `scale(${1 + bounded * 0.24})`;
+    }
+    function stopJarvisVisualizer() {
+      if (jarvisFrame) cancelAnimationFrame(jarvisFrame);
+      jarvisFrame = 0;
+      if (jarvisStream) jarvisStream.getTracks().forEach(track => track.stop());
+      jarvisStream = null;
+      jarvisAnalyser = null;
+      if (jarvisAudioContext && jarvisAudioContext.state !== "closed") jarvisAudioContext.close().catch(() => {});
+      jarvisAudioContext = null;
+      jarvisOrb.classList.remove("listening");
+      setJarvisLevel(0);
+    }
+    async function startJarvisVisualizer() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error("Microphone access requires a secure, supported browser.");
+      }
+      const AudioContextType = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextType) throw new Error("Audio visualizer is not supported by this browser.");
+      jarvisStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      jarvisAudioContext = new AudioContextType();
+      if (jarvisAudioContext.state === "suspended") await jarvisAudioContext.resume();
+      const source = jarvisAudioContext.createMediaStreamSource(jarvisStream);
+      jarvisAnalyser = jarvisAudioContext.createAnalyser();
+      jarvisAnalyser.fftSize = 256;
+      source.connect(jarvisAnalyser);
+      const samples = new Uint8Array(jarvisAnalyser.fftSize);
+      jarvisOrb.classList.add("listening");
+      function animateMic() {
+        jarvisAnalyser.getByteTimeDomainData(samples);
+        let energy = 0;
+        for (const sample of samples) {
+          const amplitude = (sample - 128) / 128;
+          energy += amplitude * amplitude;
+        }
+        setJarvisLevel(Math.min(1, Math.sqrt(energy / samples.length) * 5));
+        jarvisFrame = requestAnimationFrame(animateMic);
+      }
+      animateMic();
+    }
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (SpeechRecognition) {
       recognition = new SpeechRecognition();
@@ -599,28 +702,76 @@
         const transcript = event.results[0][0].transcript.trim();
         if (transcript) {
           input.value = transcript;
+          if (isAgentic()) jarvisStatus.textContent = "Thinking locally…";
           sendMessage(true);
         }
       };
-      recognition.onend = recognition.onerror = () => {
+      recognition.onend = () => {
         micActive = false;
         micBtn.textContent = "🎤";
         micBtn.classList.remove("live");
+        jarvisMic.setAttribute("aria-pressed", "false");
+        jarvisMic.setAttribute("aria-label", "Start speaking");
+        jarvisMic.textContent = "🎙️";
+        stopJarvisVisualizer();
+        if (jarvisStatus.textContent === "Listening. Speak now.") {
+          jarvisStatus.textContent = "Tap the microphone to speak again.";
+        }
+      };
+      recognition.onerror = (event) => {
+        jarvisStatus.textContent = event.error === "not-allowed"
+          ? "Allow microphone access in your browser's site settings, then try again."
+          : "Speech recognition failed: " + event.error;
       };
     } else {
       micBtn.disabled = true;
       micBtn.title = "Your browser does not support speech recognition.";
     }
 
+    function beginRecognition() {
+      try {
+        recognition.start();
+        micActive = true;
+        micBtn.textContent = "🛑";
+        micBtn.classList.add("live");
+        jarvisMic.textContent = "⏹";
+        jarvisMic.setAttribute("aria-pressed", "true");
+        jarvisMic.setAttribute("aria-label", "Stop listening");
+        jarvisStatus.textContent = "Listening. Speak now.";
+        return true;
+      } catch (error) {
+        jarvisStatus.textContent = "Could not start speech recognition: " + error.message;
+        return false;
+      }
+    }
     micBtn.addEventListener("click", () => {
       if (!recognition) return;
       if (micActive) {
         recognition.stop();
       } else {
-        micBtn.textContent = "🛑";
-        micBtn.classList.add("live");
-        recognition.start();
-        micActive = true;
+        beginRecognition();
+      }
+    });
+    jarvisMic.addEventListener("click", async () => {
+      if (!recognition) {
+        jarvisStatus.textContent = "Speech recognition is not supported by this browser.";
+        return;
+      }
+      if (micActive) {
+        recognition.stop();
+        return;
+      }
+      jarvisMic.disabled = true;
+      try {
+        await startJarvisVisualizer();
+        if (!beginRecognition()) stopJarvisVisualizer();
+      } catch (error) {
+        stopJarvisVisualizer();
+        jarvisStatus.textContent = error.name === "NotAllowedError"
+          ? "Allow microphone access in your browser's site settings, then try again."
+          : "Could not access the microphone: " + error.message;
+      } finally {
+        jarvisMic.disabled = false;
       }
     });
 
@@ -760,7 +911,7 @@
     }
 
     // ── Voice ───────────────────────────────────────────────────────────────
-    let voiceOn = false, speakingMsg = null, audioEl = null, analyser = null, audioCtx = null, levelRaf = 0;
+    let voiceOn = false, speakingMsg = null, audioEl = null, analyser = null, audioCtx = null, levelRaf = 0, jarvisSpeechFrame = 0;
     try { voiceOn = localStorage.getItem("maxVoice") === "1"; } catch (e) {}
     const voiceBtn = document.getElementById("voiceBtn");
     function paintVoiceBtn() {
@@ -779,6 +930,10 @@
       if (audioEl) { audioEl.pause(); audioEl = null; }
       if (window.speechSynthesis) speechSynthesis.cancel();
       cancelAnimationFrame(levelRaf);
+      cancelAnimationFrame(jarvisSpeechFrame);
+      jarvisSpeechFrame = 0;
+      jarvisOrb.classList.remove("speaking");
+      setJarvisLevel(0);
       if (speakingMsg) {
         const av = speakingMsg.querySelector(".avatar");
         if (av) { av.classList.remove("speaking"); av.style.removeProperty("--level"); }
@@ -834,7 +989,11 @@
 
     // Fallback: the browser's own voice, preferring a British male voice.
     function browserSpeak(msg, text, av) {
-      if (!window.speechSynthesis) { stopSpeaking(); return; }
+      if (!window.speechSynthesis) {
+        if (isAgentic()) jarvisStatus.textContent = "Speech output is not supported by this browser.";
+        stopSpeaking();
+        return;
+      }
       const clean = text.replace(/```[\s\S]*?(```|$)/g, " I've put the code on your screen. ").replace(/https?:\/\/\S+/g, "").replace(/[*_`#>|]/g, "");
       const u = new SpeechSynthesisUtterance(clean.slice(0, 900));
       const voices = speechSynthesis.getVoices();
@@ -844,7 +1003,22 @@
       u.rate = 1.02; u.pitch = 0.85;
       const t0 = performance.now();
       if (av) animateLevel(av, () => 0.35 + 0.3 * Math.abs(Math.sin((performance.now() - t0) / 120)));
-      u.onend = u.onerror = () => { if (speakingMsg === msg) stopSpeaking(); };
+      const jarvisSpeaking = isAgentic() && document.body.classList.contains("jarvis-mode");
+      if (jarvisSpeaking) {
+        jarvisOrb.classList.add("speaking");
+        jarvisStatus.textContent = "Mad Max is speaking.";
+        const animateSpeech = () => {
+          setJarvisLevel(0.25 + 0.35 * Math.abs(Math.sin((performance.now() - t0) / 120)));
+          jarvisSpeechFrame = requestAnimationFrame(animateSpeech);
+        };
+        animateSpeech();
+      }
+      u.onend = u.onerror = () => {
+        if (speakingMsg === msg) {
+          stopSpeaking();
+          if (jarvisSpeaking) jarvisStatus.textContent = "Tap the microphone to speak again.";
+        }
+      };
       speechSynthesis.speak(u);
     }
 
@@ -1069,10 +1243,13 @@
         clearInterval(thinking._timer);
         thinking.remove();
         addMessage("❌ Error: " + err.message);
+        if (isAgentic() && document.body.classList.contains("jarvis-mode")) {
+          jarvisStatus.textContent = "Mad Max couldn't respond: " + err.message;
+        }
       } finally {
         sendBtn.disabled = false;
         sendBtn.classList.remove("busy");
-        input.focus();
+        if (!document.body.classList.contains("jarvis-mode")) input.focus();
       }
     }
 
