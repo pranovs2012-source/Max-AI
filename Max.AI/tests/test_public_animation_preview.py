@@ -42,6 +42,8 @@ class PublicAnimationPreviewTest(unittest.TestCase):
         self.assertIn(b'body class="jarvis-mode"', response.data)
         self.assertIn(b'id="jarvisOrb"', response.data)
         self.assertIn(b'id="jarvisMic"', response.data)
+        self.assertIn(b"Hello, I'm Mad Max.", response.data)
+        self.assertIn(b'id="jarvisChatBtn"', response.data)
         self.assertIn(b'aria-live="polite"', response.data)
         self.assertIn(b"const DEMO_MODE = true", response.data)
 

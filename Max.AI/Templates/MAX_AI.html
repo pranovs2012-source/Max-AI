@@ -119,11 +119,14 @@
     }
 
     .jarvis-view {
-      position: fixed; inset: 0; z-index: 2; display: none; place-items: center;
-      pointer-events: none;
+      position: fixed; inset: 0; z-index: 2; display: none; align-content: center;
+      justify-items: center; gap: 18px; padding: 24px; pointer-events: none;
     }
     body.jarvis-mode .header, body.jarvis-mode .chat-container { display: none !important; }
     body.jarvis-mode .jarvis-view { display: grid; }
+    .jarvis-welcome { margin: 0; color: #f5efff; text-align: center; }
+    .jarvis-welcome strong { display: block; font-size: clamp(24px, 5vw, 36px); }
+    .jarvis-welcome span { display: block; margin-top: 6px; color: #c9c0df; font-size: 14px; }
     .jarvis-orb {
       position: relative; display: grid; place-items: center;
       width: min(68vw, 52vh, 360px); aspect-ratio: 1; border-radius: 50%;
@@ -150,6 +153,16 @@
       box-shadow: 0 0 24px rgba(117,204,255,.28); backdrop-filter: blur(8px);
     }
     .jarvis-mic:hover, .jarvis-mic[aria-pressed="true"] { background: rgba(44,131,184,.65); box-shadow: 0 0 34px rgba(64,255,200,.55); }
+    .jarvis-status {
+      max-width: min(620px, 90vw); min-height: 2.8em; margin: 0;
+      color: #e3dcf4; font-size: 14px; line-height: 1.5; text-align: center;
+    }
+    .jarvis-controls { display: flex; justify-content: center; gap: 10px; pointer-events: auto; }
+    .jarvis-chat-btn {
+      min-height: 42px; padding: 8px 16px; border: 1px solid rgba(255,255,255,.35);
+      border-radius: 22px; background: rgba(8,4,24,.65); color: white; cursor: pointer;
+    }
+    .jarvis-chat-btn:hover { background: rgba(78,57,128,.8); }
     @keyframes jarvisIdle { 50% { filter: brightness(1.14); } }
     @keyframes jarvisRing { to { transform: rotate(360deg) scale(1.04); } }
 
@@ -492,10 +505,14 @@
   </div>
 
   <section class="jarvis-view" id="jarvisView" aria-label="Jarvis voice mode">
+    <p class="jarvis-welcome"><strong>Hello, I'm Mad Max.</strong><span>Tap the microphone and speak naturally. I'll listen and reply aloud. Speech recognition depends on browser support and connection.</span></p>
     <div class="jarvis-orb" id="jarvisOrb">
       <button class="jarvis-mic" id="jarvisMic" type="button" aria-label="Start speaking" aria-pressed="false">🎙️</button>
     </div>
-    <p class="sr-only" id="jarvisStatus" role="status" aria-live="polite">Tap the microphone to start a voice conversation.</p>
+    <p class="jarvis-status" id="jarvisStatus" role="status" aria-live="polite">Microphone is off. Press the microphone when you're ready.</p>
+    <div class="jarvis-controls">
+      <button class="jarvis-chat-btn" id="jarvisChatBtn" type="button">Switch to chat</button>
+    </div>
   </section>
 
   <script>window.MAX_SCENE_MODE = "ambient";</script>
@@ -516,6 +533,13 @@
     const jarvisOrb = document.getElementById("jarvisOrb");
     const jarvisMic = document.getElementById("jarvisMic");
     const jarvisStatus = document.getElementById("jarvisStatus");
+    const jarvisChatBtn = document.getElementById("jarvisChatBtn");
+    const jarvisReturnBtn = document.createElement("button");
+    jarvisReturnBtn.type = "button";
+    jarvisReturnBtn.id = "jarvisReturnBtn";
+    jarvisReturnBtn.textContent = "Return to voice mode";
+    jarvisReturnBtn.hidden = true;
+    document.getElementById("agentSettings").before(jarvisReturnBtn);
     const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const fx = (fn) => window.MaxScene && fn(window.MaxScene);
     let agentHistory = [];
@@ -527,6 +551,7 @@
     } catch (e) {}
 
     function isAgentic() { return modeSelect.value === "agentic"; }
+    let jarvisActive = isAgentic();
     function localOllamaBase() {
       const url = new URL(ollamaUrl.value.trim());
       if (url.protocol !== "http:" || !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
@@ -536,8 +561,9 @@
       return url.href.replace(/\/+$/, "");
     }
     function updateModeUI() {
-      document.body.classList.toggle("jarvis-mode", isAgentic());
+      document.body.classList.toggle("jarvis-mode", isAgentic() && jarvisActive);
       agentSettings.hidden = !isAgentic();
+      jarvisReturnBtn.hidden = !DEMO_MODE || !isAgentic() || jarvisActive;
       input.placeholder = isAgentic() ? "Ask Mad Max locally… (no device actions)" : "Ask Mad Max anything…";
       if (isAgentic()) {
         badge.textContent = "Agentic mode · local Ollama";
@@ -548,7 +574,27 @@
       }
     }
     modeSelect.addEventListener("change", () => {
+      jarvisActive = isAgentic();
       try { localStorage.setItem("madMaxMode", modeSelect.value); } catch (e) {}
+      updateModeUI();
+    });
+    function switchJarvisToChat() {
+      if (micActive && recognition) recognition.stop();
+      stopJarvisVisualizer();
+      stopSpeaking();
+      jarvisActive = false;
+      if (!DEMO_MODE) {
+        modeSelect.value = "chat";
+        try { localStorage.setItem("madMaxMode", "chat"); } catch (e) {}
+      }
+      updateModeUI();
+      jarvisStatus.textContent = DEMO_MODE
+        ? "Chat view is open. Your messages still use local Ollama."
+        : "Chat mode is open.";
+    }
+    jarvisChatBtn.addEventListener("click", switchJarvisToChat);
+    jarvisReturnBtn.addEventListener("click", () => {
+      jarvisActive = true;
       updateModeUI();
     });
     document.addEventListener("keydown", (event) => {
@@ -647,6 +693,10 @@
     // Speech recognition (if the browser supports it)
     let recognition = null;
     let micActive = false;
+    let jarvisHeardSpeech = false;
+    let jarvisRecognitionError = false;
+    let jarvisStopRequested = false;
+    let jarvisSubmittedTranscript = false;
     let jarvisStream = null, jarvisAudioContext = null, jarvisAnalyser = null, jarvisFrame = 0;
     function setJarvisLevel(level) {
       if (!jarvisOrb) return;
@@ -671,9 +721,18 @@
       }
       const AudioContextType = window.AudioContext || window.webkitAudioContext;
       if (!AudioContextType) throw new Error("Audio visualizer is not supported by this browser.");
-      jarvisStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!micActive) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
+      jarvisStream = stream;
       jarvisAudioContext = new AudioContextType();
       if (jarvisAudioContext.state === "suspended") await jarvisAudioContext.resume();
+      if (!micActive) {
+        stopJarvisVisualizer();
+        return;
+      }
       const source = jarvisAudioContext.createMediaStreamSource(jarvisStream);
       jarvisAnalyser = jarvisAudioContext.createAnalyser();
       jarvisAnalyser.fftSize = 256;
@@ -696,13 +755,27 @@
     if (SpeechRecognition) {
       recognition = new SpeechRecognition();
       recognition.continuous = false;
-      recognition.interimResults = false;
-      recognition.lang = "en-US";
+      recognition.interimResults = true;
+      recognition.lang = navigator.language || "en-US";
+      recognition.maxAlternatives = 3;
       recognition.onresult = (event) => {
-        const transcript = event.results[0][0].transcript.trim();
-        if (transcript) {
-          input.value = transcript;
-          if (isAgentic()) jarvisStatus.textContent = "Thinking locally…";
+        let finalTranscript = "", interimTranscript = "";
+        for (let i = 0; i < event.results.length; i++) {
+          const result = event.results[i];
+          const transcript = result[0].transcript.trim();
+          if (result.isFinal) finalTranscript += transcript + " ";
+          else interimTranscript += transcript + " ";
+        }
+        const finalText = finalTranscript.trim();
+        const interimText = interimTranscript.trim();
+        if (finalText || interimText) {
+          jarvisHeardSpeech = true;
+          if (interimText) jarvisStatus.textContent = "Hearing: " + interimText;
+        }
+        if (finalText && !jarvisSubmittedTranscript) {
+          jarvisSubmittedTranscript = true;
+          input.value = finalText;
+          jarvisStatus.textContent = "I heard: “" + finalText + "” — Mad Max is thinking.";
           sendMessage(true);
         }
       };
@@ -714,21 +787,41 @@
         jarvisMic.setAttribute("aria-label", "Start speaking");
         jarvisMic.textContent = "🎙️";
         stopJarvisVisualizer();
-        if (jarvisStatus.textContent === "Listening. Speak now.") {
-          jarvisStatus.textContent = "Tap the microphone to speak again.";
+        if (!jarvisSubmittedTranscript && !jarvisRecognitionError) {
+          if (jarvisStopRequested) {
+            jarvisStatus.textContent = "Stopped listening. Press the microphone to try again.";
+          } else if (jarvisHeardSpeech) {
+            jarvisStatus.textContent = "I heard part of that but couldn't finish the phrase. Please try again.";
+          } else {
+            jarvisStatus.textContent = "I didn't hear any speech. Move closer to the microphone and try again.";
+          }
         }
       };
       recognition.onerror = (event) => {
-        jarvisStatus.textContent = event.error === "not-allowed"
-          ? "Allow microphone access in your browser's site settings, then try again."
-          : "Speech recognition failed: " + event.error;
+        jarvisRecognitionError = true;
+        const messages = {
+          "not-allowed": "Microphone permission is blocked. Allow it in your browser's site settings, then try again.",
+          "service-not-allowed": "This browser blocked its speech service. Try Chrome or Edge and allow speech recognition.",
+          "no-speech": "I couldn't hear you. Move closer to the mic, check that it's unmuted, and try again.",
+          "audio-capture": "No microphone was found. Connect or unmute a microphone, then try again.",
+          "network": "The browser's speech service couldn't connect. Check your internet connection and try again.",
+          "language-not-supported": "English speech recognition isn't available in this browser.",
+          "aborted": "Listening was stopped."
+        };
+        jarvisStatus.textContent = messages[event.error] || "Speech recognition failed (" + event.error + "). Try again or switch to chat.";
       };
     } else {
       micBtn.disabled = true;
       micBtn.title = "Your browser does not support speech recognition.";
+      jarvisMic.disabled = true;
+      jarvisStatus.textContent = "Voice recognition isn't supported by this browser. Open this site in Chrome or Edge, or switch to chat.";
     }
 
     function beginRecognition() {
+      jarvisHeardSpeech = false;
+      jarvisRecognitionError = false;
+      jarvisStopRequested = false;
+      jarvisSubmittedTranscript = false;
       try {
         recognition.start();
         micActive = true;
@@ -737,42 +830,43 @@
         jarvisMic.textContent = "⏹";
         jarvisMic.setAttribute("aria-pressed", "true");
         jarvisMic.setAttribute("aria-label", "Stop listening");
-        jarvisStatus.textContent = "Listening. Speak now.";
+        jarvisStatus.textContent = "Listening now. Speak clearly, then pause when you're finished.";
         return true;
       } catch (error) {
-        jarvisStatus.textContent = "Could not start speech recognition: " + error.message;
+        jarvisStatus.textContent = error.name === "InvalidStateError"
+          ? "The microphone is already listening. Wait a moment or press stop."
+          : "Could not start speech recognition (" + error.message + "). Check microphone permission and try again.";
         return false;
       }
     }
     micBtn.addEventListener("click", () => {
       if (!recognition) return;
       if (micActive) {
+        jarvisStopRequested = true;
         recognition.stop();
       } else {
         beginRecognition();
       }
     });
-    jarvisMic.addEventListener("click", async () => {
+    jarvisMic.addEventListener("click", () => {
       if (!recognition) {
-        jarvisStatus.textContent = "Speech recognition is not supported by this browser.";
         return;
       }
       if (micActive) {
+        jarvisStopRequested = true;
+        jarvisStatus.textContent = "Stopping listening…";
         recognition.stop();
         return;
       }
-      jarvisMic.disabled = true;
-      try {
-        await startJarvisVisualizer();
-        if (!beginRecognition()) stopJarvisVisualizer();
-      } catch (error) {
+      if (!beginRecognition()) return;
+      startJarvisVisualizer().catch((error) => {
         stopJarvisVisualizer();
-        jarvisStatus.textContent = error.name === "NotAllowedError"
-          ? "Allow microphone access in your browser's site settings, then try again."
-          : "Could not access the microphone: " + error.message;
-      } finally {
-        jarvisMic.disabled = false;
-      }
+        if (!micActive) return;
+        const reason = error.name === "NotAllowedError"
+          ? "microphone permission was denied"
+          : error.message;
+        jarvisStatus.textContent = "Speech is listening, but the orb's audio meter isn't available (" + reason + ").";
+      });
     });
 
     // Render a message, turning ```fenced``` code into copyable blocks
