@@ -117,17 +117,22 @@ Ollama must be running on the same device as the browser.
 ---
 
 ## ▲ Deploying on Vercel
-The repository is configured for Vercel: `api/index.py` serves Flask, `vercel.json` rewrites
-requests to that function, and the root `requirements.txt` lists its dependencies. To deploy:
+The repository is configured for Vercel: `app.py` exposes the Flask application at the repository
+root, `api/index.py` is the serverless handler, and `vercel.json` rewrites requests to it. A second
+`Max.AI/app.py` entrypoint is provided for Vercel projects whose Root Directory is set to `Max.AI`.
+To deploy:
 
-1. Import this GitHub repository in the Vercel dashboard and keep the project root set to `/`.
-   Vercel detects the Python function; no separate frontend build command is needed.
-2. Before deploying, add these **Production** environment variables in Project Settings:
+1. Import this GitHub repository in the Vercel dashboard. In **Project Settings → Build and
+   Deployment**, set **Root Directory** to `/` (recommended). If you prefer `Max.AI`, its own
+   `app.py` is also a recognized Flask entrypoint. Leave **Include files outside the Root
+   Directory** enabled if Vercel shows that option.
+2. Vercel detects the Python/Flask application; no separate frontend build command is needed.
+3. Before deploying, add these **Production** environment variables in Project Settings:
    - `FLASK_SECRET_KEY` — a long, random secret for stable login sessions.
    - `DATABASE_URL` — a Neon, Supabase, or other reachable PostgreSQL connection string.
    - `GOOGLE_CLIENT_ID` — only if enabling Google sign-in.
    - `ELEVENLABS_API_KEY` — optional, for hosted text-to-speech.
-3. Deploy. When Git integration is enabled, pushes to the configured production branch deploy
+4. Deploy. When Git integration is enabled, pushes to the configured production branch deploy
    automatically; Preview deployments use the Preview environment variables.
 
 Agentic / Jarvis mode runs Ollama in the user's browser and does not require an Ollama model on
