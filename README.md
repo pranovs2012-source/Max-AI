@@ -135,6 +135,10 @@ To deploy:
 4. Deploy. When Git integration is enabled, pushes to the configured production branch deploy
    automatically; Preview deployments use the Preview environment variables.
 
+If `FLASK_SECRET_KEY` is missing on Vercel, the home page shows a public animation entry instead
+of the login error. Its button opens an animation-only preview; account login, chat, and saved
+history remain protected and unavailable until the key is configured.
+
 Agentic / Jarvis mode runs Ollama in the user's browser and does not require an Ollama model on
 Vercel. For a deployed HTTPS site, Ollama must still run on the same device as the browser and
 allow the exact Vercel origin through its local `OLLAMA_ORIGINS` setting. Do not expose the Ollama
@@ -239,7 +243,7 @@ python MAX_AI.py
 
 ## 🔑 Environment variables
 ```bash
-FLASK_SECRET_KEY=a_long_random_string    # required in production; keeps logins valid across restarts
+FLASK_SECRET_KEY=a_long_random_string    # required for account login in production; keeps sessions valid
 GOOGLE_CLIENT_ID=your_google_client_id   # for Google sign-in
 MAX_AI_BACKEND=maxgpt                    # or gguf
 MAXGPT_TEMPERATURE=0.6                   # lower = more focused answers

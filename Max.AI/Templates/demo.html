@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <title>Mad Max · Animation Preview</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      min-height: 100vh; margin: 0; display: grid; place-items: center;
+      overflow: hidden; background: #05010f; color: #ece4ff;
+      font-family: "Segoe UI", system-ui, sans-serif;
+    }
+    #scene { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+    .entry {
+      position: relative; z-index: 1; width: min(92vw, 560px); padding: 38px 28px;
+      text-align: center; border: 1px solid rgba(180,100,255,.28); border-radius: 22px;
+      background: rgba(10,5,26,.76); backdrop-filter: blur(14px);
+      box-shadow: 0 20px 70px rgba(0,0,0,.4);
+    }
+    h1 {
+      margin: 0 0 8px; font-size: clamp(42px, 10vw, 64px); font-weight: 900; font-style: italic;
+      background: linear-gradient(100deg,#ff3d3d,#ff6a00,#cc44ff,#00ccff);
+      background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    p { color: #c9bee8; line-height: 1.55; }
+    .note { font-size: 13px; color: #a996d6; }
+    .enter {
+      display: inline-block; margin-top: 12px; padding: 13px 28px; border-radius: 999px;
+      background: linear-gradient(135deg,#8a2be2,#ff6a00); color: white; font-weight: 700;
+      text-decoration: none; box-shadow: 0 8px 26px rgba(170,60,255,.35);
+      transition: transform .2s ease, box-shadow .2s ease;
+    }
+    .enter:hover { transform: translateY(-2px); box-shadow: 0 12px 32px rgba(170,60,255,.5); }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+  </style>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <main class="entry">
+    <h1>MAD MAX</h1>
+    {% if preview %}
+    <p>Animation preview</p>
+    <p class="note">This page only previews the background animation. Login and chat remain unavailable until deployment security is configured.</p>
+    <a class="enter" href="{{ url_for('index') }}">Back to home</a>
+    {% else %}
+    <p>Welcome to Mad Max.</p>
+    <p class="note">Enter the animation preview. Account and chat features stay protected.</p>
+    <a class="enter" href="{{ url_for('demo') }}">Enter Mad Max</a>
+    {% endif %}
+  </main>
+  <script>window.MAX_SCENE_MODE = "ambient";</script>
+  {% include "_scene.html" %}
+</body>
+</html>

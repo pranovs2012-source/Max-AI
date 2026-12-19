@@ -13,6 +13,7 @@ from llm_backends import get_backend
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE_DIR = os.path.join(HERE, "Templates" if os.path.isdir(os.path.join(HERE, "Templates")) else "templates")
 HISTORY_TURNS = 10  # how many recent messages are sent to the model as context
+PUBLIC_DEMO_ENDPOINTS = ("index", "demo", "model_info", "static")
 
 app = Flask(__name__, template_folder=TEMPLATE_DIR)
 _missing_secret_key = bool(os.environ.get("VERCEL") and not os.environ.get("FLASK_SECRET_KEY"))
@@ -38,12 +39,12 @@ _init_database()
 def require_database():
     if _db_error and time.time() - _db_checked > 10:
         _init_database()          # retry: hosted databases can be waking up from sleep
-    if _missing_secret_key and request.endpoint not in ("model_info", "static"):
+    if _missing_secret_key and request.endpoint in ("login", "register", "dashboard"):
+        return redirect(url_for("index"))
+    if _missing_secret_key and request.endpoint not in PUBLIC_DEMO_ENDPOINTS:
         message = "Set FLASK_SECRET_KEY in the deployment environment to keep login sessions valid."
-        if request.endpoint in ("login", "register"):
-            return render_template(f"{request.endpoint}.html", error=message), 503
         return jsonify({"error": message}), 503
-    if _db_error and request.endpoint not in ("model_info", "static"):
+    if _db_error and request.endpoint not in PUBLIC_DEMO_ENDPOINTS:
         if request.endpoint in ("login", "register"):
             return render_template(f"{request.endpoint}.html", error=_db_error), 503
         return jsonify({"error": _db_error}), 503
@@ -51,7 +52,16 @@ def require_database():
 
 @app.route("/")
 def index():
+    if _missing_secret_key:
+        return render_template("demo.html", preview=False)
     return redirect(url_for("dashboard" if "email" in session else "login"))
+
+
+@app.route("/demo")
+def demo():
+    if not _missing_secret_key:
+        return redirect(url_for("login"))
+    return render_template("demo.html", preview=True)
 
 
 @app.route("/login", methods=["GET", "POST"])
