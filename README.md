@@ -103,10 +103,15 @@ Install [Ollama](https://ollama.com/) and pull a local model:
 ollama pull qwen2.5:3b
 ```
 
-Open Mad Max in a browser, choose **Agentic / Jarvis (local)**, keep the default
-`http://127.0.0.1:11434` URL, and enter the installed model name. If the browser blocks the request,
-configure Ollama's `OLLAMA_ORIGINS` to allow the exact origin serving Mad Max (for a local run,
-`http://127.0.0.1:5000`), then restart Ollama. The **Test local model** button checks the connection.
+Make sure Ollama is running on the same device as the browser. Open Mad Max in a browser, choose
+**Agentic / Jarvis (local)**, keep the default
+`http://127.0.0.1:11434` URL, and enter the installed model name. Press **Check Ollama** in Jarvis
+or **Test local model** in chat mode. If the check reports a connection error, allow the exact
+origin it displays in Ollama's `OLLAMA_ORIGINS` setting, restart Ollama, and grant the browser's
+local-network permission for the site if prompted. For a local Mad Max server the origin is usually
+`http://127.0.0.1:5000`; a Vercel deployment uses its HTTPS site origin. Ollama must stay local;
+set `OLLAMA_ORIGINS` on the device running Ollama, not in Vercel, and do not expose its API to the
+public internet.
 
 This mode sends prompts to the Ollama API on the local loopback interface. Its conversation is kept
 in browser memory for the current page session and is not sent to Mad Max's chat server or database;

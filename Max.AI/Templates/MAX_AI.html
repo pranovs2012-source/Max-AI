@@ -511,6 +511,7 @@
     </div>
     <p class="jarvis-status" id="jarvisStatus" role="status" aria-live="polite">Microphone is off. Press the microphone when you're ready.</p>
     <div class="jarvis-controls">
+      <button class="jarvis-chat-btn" id="jarvisTestOllama" type="button">Check Ollama</button>
       <button class="jarvis-chat-btn" id="jarvisChatBtn" type="button">Switch to chat</button>
     </div>
   </section>
@@ -534,6 +535,7 @@
     const jarvisMic = document.getElementById("jarvisMic");
     const jarvisStatus = document.getElementById("jarvisStatus");
     const jarvisChatBtn = document.getElementById("jarvisChatBtn");
+    const jarvisTestOllamaBtn = document.getElementById("jarvisTestOllama");
     const jarvisReturnBtn = document.createElement("button");
     jarvisReturnBtn.type = "button";
     jarvisReturnBtn.id = "jarvisReturnBtn";
@@ -559,6 +561,16 @@
         throw new Error("Use a local Ollama URL such as http://127.0.0.1:11434.");
       }
       return url.href.replace(/\/+$/, "");
+    }
+    function ollamaConnectionHelp(error) {
+      if (error && error.name === "AbortError") {
+        return "Ollama did not respond in time. Make sure it's running on this device, then try again.";
+      }
+      if (/failed to fetch|networkerror|load failed|fetch failed/i.test(error && error.message || "")) {
+        return "Can't reach Ollama at " + ollamaUrl.value.trim() + ". Ensure it runs on this device, set OLLAMA_ORIGINS on this device (not Vercel) to include " +
+          window.location.origin + ", restart Ollama, and allow this site's local-network access in your browser.";
+      }
+      return error && error.message || "Ollama connection failed.";
     }
     function updateModeUI() {
       document.body.classList.toggle("jarvis-mode", isAgentic() && jarvisActive);
@@ -641,27 +653,45 @@
       });
     updateModeUI();
 
-    document.getElementById("testOllama").addEventListener("click", async () => {
+    async function testLocalOllama() {
       agentStatus.classList.remove("error");
       agentStatus.textContent = "Checking local Ollama…";
+      jarvisStatus.textContent = "Checking Ollama on this device…";
+      jarvisTestOllamaBtn.disabled = true;
       try {
         const base = localOllamaBase();
-        const response = await fetch(base + "/api/tags", { credentials: "omit" });
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 8000);
+        let response;
+        try {
+          response = await fetch(base + "/api/tags", { credentials: "omit", signal: controller.signal });
+        } catch (error) {
+          throw new Error(ollamaConnectionHelp(error));
+        } finally {
+          clearTimeout(timeout);
+        }
         if (!response.ok) throw new Error("Ollama returned HTTP " + response.status);
         const data = await response.json();
         const models = (data.models || []).map(model => model.name);
         const selected = ollamaModel.value.trim();
         if (!selected) throw new Error("Enter an Ollama model name.");
-        agentStatus.textContent = models.some(name => name === selected || name.split(":")[0] === selected.split(":")[0])
+        const exactModel = name => name.includes(":") ? name : name + ":latest";
+        const result = models.some(name => exactModel(name) === exactModel(selected))
           ? "Connected to local Ollama. Model is available."
-          : "Connected, but model not found. Run: ollama pull " + selected;
+          : "Connected, but model not found. On this device run: ollama pull " + selected;
+        agentStatus.textContent = result;
+        jarvisStatus.textContent = result;
       } catch (error) {
         agentStatus.classList.add("error");
-        agentStatus.textContent = error.message.includes("Failed to fetch")
-          ? "Could not reach Ollama. Start Ollama and allow this page in OLLAMA_ORIGINS."
-          : error.message;
+        const message = ollamaConnectionHelp(error);
+        agentStatus.textContent = message;
+        jarvisStatus.textContent = message;
+      } finally {
+        jarvisTestOllamaBtn.disabled = false;
       }
-    });
+    }
+    document.getElementById("testOllama").addEventListener("click", testLocalOllama);
+    jarvisTestOllamaBtn.addEventListener("click", testLocalOllama);
 
     document.getElementById("logoutBtn").addEventListener("click", () => {
       window.location.href = DEMO_MODE ? "/" : "/logout";
@@ -1257,20 +1287,25 @@
       const base = localOllamaBase();
       const model = ollamaModel.value.trim();
       if (!model) throw new Error("Enter an Ollama model name.");
-      const response = await fetch(base + "/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "omit",
-        body: JSON.stringify({
-          model,
-          stream: false,
-          messages: [
-            { role: "system", content: "You are Mad Max, a helpful assistant running on the user's local Ollama model. You have no access to device files, apps, or settings. Your only available tool is open_url: when the user explicitly asks to open a website, return JSON with keys reply and action, where action is {\"type\":\"open_url\",\"url\":\"https://...\"}. For all other requests action must be null. Never claim that you have accessed files or performed any other device action. The user must confirm before a website opens." },
-            ...agentHistory.slice(-20),
-            { role: "user", content: userText }
-          ]
-        })
-      });
+      let response;
+      try {
+        response = await fetch(base + "/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "omit",
+          body: JSON.stringify({
+            model,
+            stream: false,
+            messages: [
+              { role: "system", content: "You are Mad Max, a helpful assistant running on the user's local Ollama model. You have no access to device files, apps, or settings. Your only available tool is open_url: when the user explicitly asks to open a website, return JSON with keys reply and action, where action is {\"type\":\"open_url\",\"url\":\"https://...\"}. For all other requests action must be null. Never claim that you have accessed files or performed any other device action. The user must confirm before a website opens." },
+              ...agentHistory.slice(-20),
+              { role: "user", content: userText }
+            ]
+          })
+        });
+      } catch (error) {
+        throw new Error(ollamaConnectionHelp(error));
+      }
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "Ollama returned HTTP " + response.status);
       const rawReply = data.message && data.message.content;
