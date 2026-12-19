@@ -124,6 +124,10 @@
       background: var(--glass); border: 1px solid var(--line); border-radius: 12px;
       color: var(--muted); font-size: 13px;
     }
+    .demo-banner {
+      margin-bottom: 10px; padding: 10px 12px; border: 1px solid rgba(64,255,200,.3);
+      border-radius: 12px; background: rgba(0,168,132,.1); color: #c9fff0; font-size: 13px;
+    }
     .mode-bar select, .mode-bar input, .mode-bar button {
       min-height: 36px; border: 1px solid var(--line); border-radius: 8px;
       background: rgba(255,255,255,.06); color: var(--text); font: inherit; padding: 6px 10px;
@@ -425,11 +429,16 @@
   </div>
 
   <div class="chat-container">
+    {% if demo_mode %}
+    <div class="demo-banner" role="status">
+      Public local demo: chat goes directly to Ollama on your device. This demo does not use or save account data.
+    </div>
+    {% endif %}
     <div class="mode-bar">
       <label for="agentMode">Mode</label>
       <select id="agentMode" aria-label="Assistant mode">
-        <option value="chat">Chat</option>
-        <option value="agentic">Agentic / Jarvis (local)</option>
+        <option value="chat" {% if demo_mode %}disabled{% endif %}>Chat</option>
+        <option value="agentic" {% if demo_mode %}selected{% endif %}>Agentic / Jarvis (local)</option>
       </select>
       <div id="agentSettings" hidden>
         <input id="ollamaUrl" type="url" value="http://127.0.0.1:11434" aria-label="Local Ollama URL">
@@ -461,12 +470,13 @@
     const ollamaUrl = document.getElementById("ollamaUrl");
     const ollamaModel = document.getElementById("ollamaModel");
     const agentStatus = document.getElementById("agentStatus");
+    const DEMO_MODE = {{ 'true' if demo_mode else 'false' }};
     const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const fx = (fn) => window.MaxScene && fn(window.MaxScene);
     let agentHistory = [];
 
     try {
-      modeSelect.value = localStorage.getItem("madMaxMode") === "agentic" ? "agentic" : "chat";
+      modeSelect.value = DEMO_MODE || localStorage.getItem("madMaxMode") === "agentic" ? "agentic" : "chat";
       ollamaUrl.value = localStorage.getItem("madMaxOllamaUrl") || ollamaUrl.value;
       ollamaModel.value = localStorage.getItem("madMaxOllamaModel") || ollamaModel.value;
     } catch (e) {}
@@ -502,8 +512,12 @@
     }));
 
     // Which model is answering, and which voice is available?
-    let ttsMode = "elevenlabs";
-    fetch("/model_info")
+    let ttsMode = DEMO_MODE ? "browser" : "elevenlabs";
+    if (DEMO_MODE) {
+      window.chatModelBadge = "Local demo · Ollama";
+      window.chatModelReady = true;
+      updateModeUI();
+    } else fetch("/model_info")
       .then(r => r.json())
       .then(info => {
         ttsMode = info.voice || "browser";
@@ -546,8 +560,9 @@
     });
 
     document.getElementById("logoutBtn").addEventListener("click", () => {
-      window.location.href = "/logout";
+      window.location.href = DEMO_MODE ? "/" : "/logout";
     });
+    if (DEMO_MODE) document.getElementById("logoutBtn").textContent = "Exit demo";
 
     // Ripple on every button press
     document.querySelectorAll(".header-actions button, #sendBtn, #micBtn").forEach(btn => {
@@ -1121,7 +1136,9 @@
       fx(s => s.burst(r.left + r.width / 2, r.top + r.height / 2, "pink", 50));
     });
 
-    setTimeout(() => typeOut(addMessage("Hi! I'm Mad Max, your AI assistant. Ask me anything.")), 450);
+    setTimeout(() => typeOut(addMessage(DEMO_MODE
+      ? "Welcome to the local demo. Start Ollama and choose a model to chat."
+      : "Hi! I'm Mad Max, your AI assistant. Ask me anything.")), 450);
   </script>
 </body>
 </html>

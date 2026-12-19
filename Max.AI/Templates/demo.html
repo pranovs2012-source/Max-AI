@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <title>Mad Max · Animation Preview</title>
+  <title>Mad Max · Local Agentic Demo</title>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
@@ -39,15 +39,9 @@
   <canvas id="scene"></canvas>
   <main class="entry">
     <h1>MAD MAX</h1>
-    {% if preview %}
-    <p>Animation preview</p>
-    <p class="note">This page only previews the background animation. Login and chat remain unavailable until deployment security is configured.</p>
-    <a class="enter" href="{{ url_for('index') }}">Back to home</a>
-    {% else %}
     <p>Welcome to Mad Max.</p>
-    <p class="note">Enter the animation preview. Account and chat features stay protected.</p>
-    <a class="enter" href="{{ url_for('demo') }}">Enter Mad Max</a>
-    {% endif %}
+    <p class="note">Enter Agentic / Jarvis mode. It uses Ollama on your device; chats stay in this browser session and are not saved by this site.</p>
+    <a class="enter" href="{{ url_for('demo') }}">Enter Agentic Mode</a>
   </main>
   <script>window.MAX_SCENE_MODE = "ambient";</script>
   {% include "_scene.html" %}

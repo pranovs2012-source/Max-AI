@@ -1,4 +1,4 @@
-"""The missing-secret public route is animation-only, not an auth bypass."""
+"""The missing-secret public route uses only local Agentic chat, not account APIs."""
 import importlib
 import os
 import sys
@@ -26,16 +26,20 @@ class PublicAnimationPreviewTest(unittest.TestCase):
     def tearDown(self):
         (max_ai._missing_secret_key, max_ai._db_error, max_ai._db_checked) = self.previous_state
 
-    def test_home_and_preview_show_animation_only(self):
+    def test_home_offers_local_agentic_demo(self):
         home = self.client.get("/")
         self.assertEqual(home.status_code, 200)
-        self.assertIn(b"Enter Mad Max", home.data)
+        self.assertIn(b"Enter Agentic Mode", home.data)
         self.assertIn(b'id="scene"', home.data)
 
-        preview = self.client.get("/demo")
-        self.assertEqual(preview.status_code, 200)
-        self.assertIn(b"Animation preview", preview.data)
-        self.assertNotIn(b"chat-messages", preview.data)
+    def test_demo_uses_local_agentic_chat(self):
+        response = self.client.get("/demo")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Public local demo", response.data)
+        self.assertIn(b"chat-messages", response.data)
+        self.assertIn(b'value="chat" disabled', response.data)
+        self.assertIn(b'value="agentic" selected', response.data)
+        self.assertIn(b"const DEMO_MODE = true", response.data)
 
     def test_missing_secret_redirects_account_pages_and_blocks_chat(self):
         self.assertEqual(self.client.get("/login").status_code, 302)
@@ -44,7 +48,7 @@ class PublicAnimationPreviewTest(unittest.TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertIn(b"FLASK_SECRET_KEY", response.data)
 
-    def test_preview_redirects_to_login_when_secret_is_configured(self):
+    def test_demo_redirects_to_login_when_secret_is_configured(self):
         max_ai._missing_secret_key = False
         response = self.client.get("/demo")
         self.assertEqual(response.status_code, 302)

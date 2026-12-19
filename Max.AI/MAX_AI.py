@@ -61,7 +61,7 @@ def index():
 def demo():
     if not _missing_secret_key:
         return redirect(url_for("login"))
-    return render_template("demo.html", preview=True)
+    return render_template("MAX_AI.html", demo_mode=True)
 
 
 @app.route("/login", methods=["GET", "POST"])

@@ -135,9 +135,10 @@ To deploy:
 4. Deploy. When Git integration is enabled, pushes to the configured production branch deploy
    automatically; Preview deployments use the Preview environment variables.
 
-If `FLASK_SECRET_KEY` is missing on Vercel, the home page shows a public animation entry instead
-of the login error. Its button opens an animation-only preview; account login, chat, and saved
-history remain protected and unavailable until the key is configured.
+If `FLASK_SECRET_KEY` is missing on Vercel, the home page offers a no-login Agentic / Jarvis demo.
+It opens the existing chat UI in local Ollama mode: prompts go directly from the browser to Ollama,
+and demo conversations stay in page memory. The public demo cannot use the account-backed server
+chat, login, or saved-history endpoints. Set the key to restore regular account login.
 
 Agentic / Jarvis mode runs Ollama in the user's browser and does not require an Ollama model on
 Vercel. For a deployed HTTPS site, Ollama must still run on the same device as the browser and
