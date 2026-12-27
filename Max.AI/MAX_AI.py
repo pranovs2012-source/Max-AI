@@ -187,6 +187,33 @@ def clear_history():
     return jsonify({"ok": True})
 
 
+@app.route("/proxy", methods=["POST"])
+def proxy():
+    """Forward agentic-mode chat to the server-side Ollama backend.
+    Avoids the browser hitting Ollama directly (mixed-content / CORS block)."""
+    import json, urllib.request, urllib.error
+    body = request.get_json(silent=True) or {}
+    messages = body.get("messages")
+    if not isinstance(messages, list) or not messages:
+        return jsonify({"error": "messages required"}), 400
+
+    ollama_url = os.environ.get("MAX_AI_OLLAMA_URL", "http://localhost:11434").rstrip("/")
+    model = os.environ.get("MAX_AI_OLLAMA_MODEL", "qwen2.5:3b")
+    payload = json.dumps({"model": model, "messages": messages, "stream": False}).encode()
+    req = urllib.request.Request(
+        f"{ollama_url}/api/chat",
+        data=payload,
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            data = json.loads(resp.read())
+    except urllib.error.URLError as e:
+        return jsonify({"error": f"Ollama unreachable: {e.reason}"}), 502
+    reply = (data.get("message") or {}).get("content", "").strip()
+    return jsonify({"message": {"content": reply}})
+
+
 @app.route("/model_info")
 def model_info():
     backend, error = get_backend()

@@ -489,10 +489,7 @@
         <option value="agentic" {% if demo_mode %}selected{% endif %}>Agentic / Jarvis (local)</option>
       </select>
       <div id="agentSettings" hidden>
-        <input id="ollamaUrl" type="url" value="http://127.0.0.1:11434" aria-label="Local Ollama URL">
-        <input id="ollamaModel" type="text" value="qwen2.5:3b" aria-label="Local Ollama model">
-        <button id="testOllama" type="button">Test local model</button>
-        <span id="agentStatus" role="status">Local model mode sends prompts to Ollama on this device. Website-opening requests require your confirmation.</span>
+        <span id="agentStatus" role="status">Agentic mode · powered by Qwen 2.5</span>
       </div>
     </div>
     <div class="messages" id="chat-messages" aria-live="polite"></div>
@@ -527,8 +524,6 @@
     const badge = document.getElementById("modelBadge");
     const modeSelect = document.getElementById("agentMode");
     const agentSettings = document.getElementById("agentSettings");
-    const ollamaUrl = document.getElementById("ollamaUrl");
-    const ollamaModel = document.getElementById("ollamaModel");
     const agentStatus = document.getElementById("agentStatus");
     const DEMO_MODE = {{ 'true' if demo_mode else 'false' }};
     const jarvisOrb = document.getElementById("jarvisOrb");
@@ -548,37 +543,17 @@
 
     try {
       modeSelect.value = DEMO_MODE || localStorage.getItem("madMaxMode") === "agentic" ? "agentic" : "chat";
-      ollamaUrl.value = localStorage.getItem("madMaxOllamaUrl") || ollamaUrl.value;
-      ollamaModel.value = localStorage.getItem("madMaxOllamaModel") || ollamaModel.value;
     } catch (e) {}
 
     function isAgentic() { return modeSelect.value === "agentic"; }
     let jarvisActive = isAgentic();
-    function localOllamaBase() {
-      const url = new URL(ollamaUrl.value.trim());
-      if (url.protocol !== "http:" || !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
-          || url.username || url.password || url.search || url.hash) {
-        throw new Error("Use a local Ollama URL such as http://127.0.0.1:11434.");
-      }
-      return url.href.replace(/\/+$/, "");
-    }
-    function ollamaConnectionHelp(error) {
-      if (error && error.name === "AbortError") {
-        return "Ollama did not respond in time. Make sure it's running on this device, then try again.";
-      }
-      if (/failed to fetch|networkerror|load failed|fetch failed/i.test(error && error.message || "")) {
-        return "Can't reach Ollama at " + ollamaUrl.value.trim() + ". Ensure it runs on this device, set OLLAMA_ORIGINS on this device (not Vercel) to include " +
-          window.location.origin + ", restart Ollama, and allow this site's local-network access in your browser.";
-      }
-      return error && error.message || "Ollama connection failed.";
-    }
     function updateModeUI() {
       document.body.classList.toggle("jarvis-mode", isAgentic() && jarvisActive);
       agentSettings.hidden = !isAgentic();
       jarvisReturnBtn.hidden = !DEMO_MODE || !isAgentic() || jarvisActive;
       input.placeholder = isAgentic() ? "Ask Mad Max locally… (no device actions)" : "Ask Mad Max anything…";
       if (isAgentic()) {
-        badge.textContent = "Agentic mode · local Ollama";
+        badge.textContent = "Agentic mode · Qwen 2.5";
         badge.classList.remove("offline");
       } else {
         badge.textContent = window.chatModelBadge || "Chat mode";
@@ -621,12 +596,6 @@
         updateModeUI();
       }
     });
-    [ollamaUrl, ollamaModel].forEach(field => field.addEventListener("change", () => {
-      try {
-        localStorage.setItem(field === ollamaUrl ? "madMaxOllamaUrl" : "madMaxOllamaModel", field.value.trim());
-      } catch (e) {}
-    }));
-
     // Which model is answering, and which voice is available?
     let ttsMode = DEMO_MODE ? "browser" : "elevenlabs";
     if (DEMO_MODE) {
@@ -655,42 +624,30 @@
 
     async function testLocalOllama() {
       agentStatus.classList.remove("error");
-      agentStatus.textContent = "Checking local Ollama…";
-      jarvisStatus.textContent = "Checking Ollama on this device…";
+      agentStatus.textContent = "Checking Qwen 2.5…";
+      jarvisStatus.textContent = "Checking Qwen 2.5…";
       jarvisTestOllamaBtn.disabled = true;
       try {
-        const base = localOllamaBase();
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 8000);
-        let response;
-        try {
-          response = await fetch(base + "/api/tags", { credentials: "omit", signal: controller.signal });
-        } catch (error) {
-          throw new Error(ollamaConnectionHelp(error));
-        } finally {
-          clearTimeout(timeout);
-        }
-        if (!response.ok) throw new Error("Ollama returned HTTP " + response.status);
-        const data = await response.json();
-        const models = (data.models || []).map(model => model.name);
-        const selected = ollamaModel.value.trim();
-        if (!selected) throw new Error("Enter an Ollama model name.");
-        const exactModel = name => name.includes(":") ? name : name + ":latest";
-        const result = models.some(name => exactModel(name) === exactModel(selected))
-          ? "Connected to local Ollama. Model is available."
-          : "Connected, but model not found. On this device run: ollama pull " + selected;
+        const response = await fetch("/proxy", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messages: [{ role: "user", content: "ping" }] })
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || "Server returned HTTP " + response.status);
+        const result = "Qwen 2.5 is ready.";
         agentStatus.textContent = result;
         jarvisStatus.textContent = result;
       } catch (error) {
         agentStatus.classList.add("error");
-        const message = ollamaConnectionHelp(error);
+        const message = error.message || "Connection failed.";
         agentStatus.textContent = message;
         jarvisStatus.textContent = message;
       } finally {
         jarvisTestOllamaBtn.disabled = false;
       }
     }
-    document.getElementById("testOllama").addEventListener("click", testLocalOllama);
+    document.getElementById("testOllama") && document.getElementById("testOllama").addEventListener("click", testLocalOllama);
     jarvisTestOllamaBtn.addEventListener("click", testLocalOllama);
 
     document.getElementById("logoutBtn").addEventListener("click", () => {
@@ -1284,32 +1241,25 @@
     }
 
     async function askLocalModel(userText) {
-      const base = localOllamaBase();
-      const model = ollamaModel.value.trim();
-      if (!model) throw new Error("Enter an Ollama model name.");
+      const messages = [
+        { role: "system", content: "You are Mad Max, a helpful assistant. You have no access to device files, apps, or settings. Your only available tool is open_url: when the user explicitly asks to open a website, return JSON with keys reply and action, where action is {\"type\":\"open_url\",\"url\":\"https://...\"}. For all other requests action must be null. Never claim that you have accessed files or performed any other device action. The user must confirm before a website opens." },
+        ...agentHistory.slice(-20),
+        { role: "user", content: userText }
+      ];
       let response;
       try {
-        response = await fetch(base + "/api/chat", {
+        response = await fetch("/proxy", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          credentials: "omit",
-          body: JSON.stringify({
-            model,
-            stream: false,
-            messages: [
-              { role: "system", content: "You are Mad Max, a helpful assistant running on the user's local Ollama model. You have no access to device files, apps, or settings. Your only available tool is open_url: when the user explicitly asks to open a website, return JSON with keys reply and action, where action is {\"type\":\"open_url\",\"url\":\"https://...\"}. For all other requests action must be null. Never claim that you have accessed files or performed any other device action. The user must confirm before a website opens." },
-              ...agentHistory.slice(-20),
-              { role: "user", content: userText }
-            ]
-          })
+          body: JSON.stringify({ messages })
         });
       } catch (error) {
-        throw new Error(ollamaConnectionHelp(error));
+        throw new Error("Could not reach the server. Is the Flask app running?");
       }
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || "Ollama returned HTTP " + response.status);
+      if (!response.ok) throw new Error(data.error || "Server returned HTTP " + response.status);
       const rawReply = data.message && data.message.content;
-      if (typeof rawReply !== "string" || !rawReply.trim()) throw new Error("Ollama returned an empty reply.");
+      if (typeof rawReply !== "string" || !rawReply.trim()) throw new Error("Qwen 2.5 returned an empty reply.");
       let reply = rawReply.trim(), action = null;
       try {
         const structured = JSON.parse(reply);
@@ -1320,7 +1270,7 @@
         }
       } catch (e) {}
       agentHistory.push({ role: "user", content: userText }, { role: "assistant", content: reply });
-      return { reply, action, model };
+      return { reply, action, model: "Qwen 2.5" };
     }
 
     let spokenQuestion = false;   // set when the question came from the microphone
