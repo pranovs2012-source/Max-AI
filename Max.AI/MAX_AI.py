@@ -1,4 +1,4 @@
-"""Max AI — Flask chat app powered by MaxGPT, with live knowledge, a voice and a Postgres database."""
+"""Max AI — Flask chat app powered by Qwen 2.5 via Ollama, with a voice and a Postgres database."""
 import os
 import secrets
 import time

@@ -2,14 +2,13 @@
 
 Choose one with the MAX_AI_BACKEND environment variable:
 
-  maxgpt (default)  Max's own model, trained from scratch with `python -m maxgpt.train`, plus Max's
-                    reasoning loop (maxgpt/think.py) that looks facts up on Wikipedia.
-                    Set MAX_AI_WEB=0 to answer only from the trained model.
-  gguf              Any open-weight model in GGUF format (Llama, Qwen, Mistral, ...) running
-                    locally through llama.cpp.
+  ollama (default)  Any model served by a local Ollama instance (default model: qwen2.5:3b).
+                    Set MAX_AI_OLLAMA_MODEL to use a different model tag.
+                    Set MAX_AI_OLLAMA_URL to override the base URL (default: http://localhost:11434).
+  gguf              Any open-weight model in GGUF format running locally through llama.cpp.
                     pip install llama-cpp-python, then set MAX_AI_GGUF_PATH=/path/to/model.gguf
 
-Every backend has answer(history) -> {"reply", "thinking", "sources", "card", ...}.
+Every backend exposes answer(history) -> {"reply", "thinking", "sources", "card", ...}.
 """
 import os
 
@@ -19,22 +18,42 @@ SYSTEM_PROMPT = (
 )
 
 
-class MaxGPTBackend:
-    name = "MaxGPT"
-
+class OllamaBackend:
     def __init__(self):
-        from maxgpt.chat import DEFAULT_DIR, MaxGPTEngine
-        self.engine = MaxGPTEngine(os.environ.get("MAXGPT_CHECKPOINT", DEFAULT_DIR),
-                                   temperature=float(os.environ.get("MAXGPT_TEMPERATURE", "0.6")))
-        # optional second model that writes answers from web results (maxgpt/checkpoints_reader)
-        reader_dir = os.path.join(os.path.dirname(DEFAULT_DIR), "checkpoints_reader")
-        self.reader = MaxGPTEngine(reader_dir, temperature=0.3, guard=False) \
-            if os.path.exists(os.path.join(reader_dir, "maxgpt.npz")) else None
-        from maxgpt.think import Assistant
-        self.assistant = Assistant(self.engine, use_web=os.environ.get("MAX_AI_WEB", "1") != "0", reader=self.reader)
+        import json
+        import urllib.request
+
+        self._model = os.environ.get("MAX_AI_OLLAMA_MODEL", "qwen2.5:3b")
+        self._base_url = os.environ.get("MAX_AI_OLLAMA_URL", "http://localhost:11434").rstrip("/")
+        self.name = f"Qwen 2.5 (Ollama)"
+
+        # Verify the model is available in the local Ollama instance
+        req = urllib.request.Request(f"{self._base_url}/api/tags")
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            data = json.loads(resp.read())
+        available = [m["name"] for m in data.get("models", [])]
+        if self._model not in available:
+            raise RuntimeError(
+                f"Model '{self._model}' not found in Ollama. "
+                f"Available: {available}. Run: ollama pull {self._model}"
+            )
 
     def answer(self, history):
-        return self.assistant.answer(history)
+        import json
+        import urllib.request
+
+        messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+        messages += [{"role": role, "content": text} for role, text in history]
+        payload = json.dumps({"model": self._model, "messages": messages, "stream": False}).encode()
+        req = urllib.request.Request(
+            f"{self._base_url}/api/chat",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            data = json.loads(resp.read())
+        reply = data.get("message", {}).get("content", "").strip()
+        return {"reply": reply, "thinking": [], "sources": [], "card": None, "route": "model"}
 
 
 class GGUFBackend:
@@ -47,29 +66,27 @@ class GGUFBackend:
             raise FileNotFoundError("Set MAX_AI_GGUF_PATH to a downloaded .gguf model file")
         self.llm = Llama(model_path=path, n_ctx=int(os.environ.get("MAX_AI_GGUF_CTX", "4096")), verbose=False)
 
-    def reply(self, history):
+    def answer(self, history):
         messages = [{"role": "system", "content": SYSTEM_PROMPT}]
         messages += [{"role": role, "content": text} for role, text in history]
         out = self.llm.create_chat_completion(messages=messages, max_tokens=1024, temperature=0.6)
-        return out["choices"][0]["message"]["content"].strip()
-
-    def answer(self, history):
-        return {"reply": self.reply(history), "thinking": [], "sources": [], "card": None, "route": "model"}
+        reply = out["choices"][0]["message"]["content"].strip()
+        return {"reply": reply, "thinking": [], "sources": [], "card": None, "route": "model"}
 
 
-BACKENDS = {"maxgpt": MaxGPTBackend, "gguf": GGUFBackend}
+BACKENDS = {"ollama": OllamaBackend, "gguf": GGUFBackend}
 _backend, _error = None, None
 
 
 def get_backend():
-    """Load the configured backend once. Returns (backend or None, error message or None)."""
+    """Load the configured backend once. Returns (backend, None) or (None, error message)."""
     global _backend, _error
     if _backend is None and _error is None:
-        choice = os.environ.get("MAX_AI_BACKEND", "maxgpt").lower()
+        choice = os.environ.get("MAX_AI_BACKEND", "ollama").lower()
         try:
             _backend = BACKENDS[choice]()
         except KeyError:
             _error = f"Unknown MAX_AI_BACKEND '{choice}'. Use one of: {', '.join(BACKENDS)}."
-        except Exception as e:  # missing checkpoint, missing package, bad path...
+        except Exception as e:
             _error = f"{choice} backend is not ready: {e}"
     return _backend, _error
