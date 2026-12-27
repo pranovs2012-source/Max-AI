@@ -460,7 +460,7 @@
     }
   </style>
 </head>
-<body class="{% if demo_mode %}jarvis-mode{% endif %}">
+<body>
   <canvas id="scene"></canvas>
 
   <div class="header">
@@ -472,21 +472,15 @@
       <button id="voiceBtn" title="Mad Max reads answers aloud">🔈 Voice</button>
       <button id="historyBtn" title="Load your previous messages">🔄 History</button>
       <button id="clearBtn" title="Delete your chat history">🗑️ Clear</button>
-      <button id="logoutBtn">Logout</button>
     </div>
   </div>
 
   <div class="chat-container">
-    {% if demo_mode %}
-    <div class="demo-banner" role="status">
-      Public local demo: chat goes directly to Ollama on your device. This demo does not use or save account data.
-    </div>
-    {% endif %}
     <div class="mode-bar">
       <label for="agentMode">Mode</label>
       <select id="agentMode" aria-label="Assistant mode">
-        <option value="chat" {% if demo_mode %}disabled{% endif %}>Chat</option>
-        <option value="agentic" {% if demo_mode %}selected{% endif %}>Agentic / Jarvis (local)</option>
+        <option value="chat">Chat</option>
+        <option value="agentic">Agentic / Jarvis (local)</option>
       </select>
       <div id="agentSettings" hidden>
         <span id="agentStatus" role="status">Agentic mode · powered by Qwen 2.5</span>
@@ -525,7 +519,7 @@
     const modeSelect = document.getElementById("agentMode");
     const agentSettings = document.getElementById("agentSettings");
     const agentStatus = document.getElementById("agentStatus");
-    const DEMO_MODE = {{ 'true' if demo_mode else 'false' }};
+    const DEMO_MODE = false;
     const jarvisOrb = document.getElementById("jarvisOrb");
     const jarvisMic = document.getElementById("jarvisMic");
     const jarvisStatus = document.getElementById("jarvisStatus");
@@ -542,7 +536,7 @@
     let agentHistory = [];
 
     try {
-      modeSelect.value = DEMO_MODE || localStorage.getItem("madMaxMode") === "agentic" ? "agentic" : "chat";
+      modeSelect.value = localStorage.getItem("madMaxMode") === "agentic" ? "agentic" : "chat";
     } catch (e) {}
 
     function isAgentic() { return modeSelect.value === "agentic"; }
@@ -550,7 +544,7 @@
     function updateModeUI() {
       document.body.classList.toggle("jarvis-mode", isAgentic() && jarvisActive);
       agentSettings.hidden = !isAgentic();
-      jarvisReturnBtn.hidden = !DEMO_MODE || !isAgentic() || jarvisActive;
+      jarvisReturnBtn.hidden = !isAgentic() || jarvisActive;
       input.placeholder = isAgentic() ? "Ask Mad Max locally… (no device actions)" : "Ask Mad Max anything…";
       if (isAgentic()) {
         badge.textContent = "Agentic mode · Qwen 2.5";
@@ -575,9 +569,7 @@
         try { localStorage.setItem("madMaxMode", "chat"); } catch (e) {}
       }
       updateModeUI();
-      jarvisStatus.textContent = DEMO_MODE
-        ? "Chat view is open. Your messages still use local Ollama."
-        : "Chat mode is open.";
+      jarvisStatus.textContent = "Chat mode is open.";
     }
     jarvisChatBtn.addEventListener("click", switchJarvisToChat);
     jarvisReturnBtn.addEventListener("click", () => {
@@ -597,12 +589,8 @@
       }
     });
     // Which model is answering, and which voice is available?
-    let ttsMode = DEMO_MODE ? "browser" : "elevenlabs";
-    if (DEMO_MODE) {
-      window.chatModelBadge = "Local demo · Ollama";
-      window.chatModelReady = true;
-      updateModeUI();
-    } else fetch("/model_info")
+    let ttsMode = "browser";
+    fetch("/model_info")
       .then(r => r.json())
       .then(info => {
         ttsMode = info.voice || "browser";
@@ -650,10 +638,7 @@
     document.getElementById("testOllama") && document.getElementById("testOllama").addEventListener("click", testLocalOllama);
     jarvisTestOllamaBtn.addEventListener("click", testLocalOllama);
 
-    document.getElementById("logoutBtn").addEventListener("click", () => {
-      window.location.href = DEMO_MODE ? "/" : "/logout";
-    });
-    if (DEMO_MODE) document.getElementById("logoutBtn").textContent = "Exit demo";
+    document.getElementById("logoutBtn") && document.getElementById("logoutBtn").addEventListener("click", () => {});
 
     // Ripple on every button press
     document.querySelectorAll(".header-actions button, #sendBtn, #micBtn").forEach(btn => {
@@ -1299,10 +1284,7 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ message: value })
           });
-          if (res.status === 401) {
-            window.location.href = "/login";
-            return;
-          }
+          if (res.status === 401) { console.warn("401 unexpected"); return; }
           data = await res.json();
         }
         clearInterval(thinking._timer);
@@ -1392,9 +1374,7 @@
       fx(s => s.burst(r.left + r.width / 2, r.top + r.height / 2, "pink", 50));
     });
 
-    setTimeout(() => typeOut(addMessage(DEMO_MODE
-      ? "Welcome to the local demo. Start Ollama and choose a model to chat."
-      : "Hi! I'm Mad Max, your AI assistant. Ask me anything.")), 450);
+    setTimeout(() => typeOut(addMessage("Hi! I'm Mad Max, your AI assistant. Ask me anything.")), 450);
   </script>
 </body>
 </html>
