@@ -1,7 +1,7 @@
 Max.AI/
 api/
-app.py
+build.bat
 **/__pycache__
 *.pyc
-*.bat
 *.spec
+dist/
