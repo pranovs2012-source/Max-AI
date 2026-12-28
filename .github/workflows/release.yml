@@ -1,0 +1,52 @@
+name: Build & Release Windows App
+
+on:
+  push:
+    tags:
+      - "v*"          # triggers on tags like v1.0.0, v1.1.0, etc.
+
+permissions:
+  contents: write   # needed to create a GitHub Release
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          pip install pyinstaller waitress flask werkzeug
+
+      - name: Build MadMax.exe
+        run: |
+          cd Max.AI
+          pyinstaller launcher.spec --clean --noconfirm
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Max.AI/dist/MadMax.exe
+          name: "Mad Max ${{ github.ref_name }} — Windows App"
+          body: |
+            ## Mad Max ${{ github.ref_name }}
+
+            **Powered by Qwen 2.5 (3B) via Ollama — runs entirely on your Windows PC.**
+
+            ### How to install
+            1. Install Ollama from https://ollama.com/download
+            2. Download **MadMax.exe** below
+            3. Double-click it — it starts Ollama, pulls the model on first run, and opens in your browser
+
+            ### Requirements
+            - Windows 10 / 11
+            - 4 GB RAM minimum
+            - 3 GB free disk space
+            - Internet on first run (model download ~2 GB)
