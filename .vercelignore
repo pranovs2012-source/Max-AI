@@ -1,5 +1,7 @@
-Max.AI/maxgpt/data/unanswered.txt
-Max.AI/maxgpt/checkpoints/optimizer.npz
-Max.AI/tests
+Max.AI/
+api/
+app.py
 **/__pycache__
-Max.AI/maxgpt/checkpoints/train_state.pt
+*.pyc
+*.bat
+*.spec

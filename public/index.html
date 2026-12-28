@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mad Max — AI Assistant</title>
+  <style>
+    @property --spin { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #05010f;
+      color: #ece4ff;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow-x: hidden;
+    }
+
+    /* ── Animated background orbs ── */
+    body::before, body::after {
+      content: "";
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(120px);
+      pointer-events: none;
+      z-index: 0;
+    }
+    body::before {
+      width: 600px; height: 600px;
+      top: -200px; left: -200px;
+      background: radial-gradient(circle, rgba(204,68,255,0.18), transparent 70%);
+      animation: drift1 12s ease-in-out infinite alternate;
+    }
+    body::after {
+      width: 500px; height: 500px;
+      bottom: -150px; right: -150px;
+      background: radial-gradient(circle, rgba(0,204,255,0.14), transparent 70%);
+      animation: drift2 10s ease-in-out infinite alternate;
+    }
+    @keyframes drift1 { to { transform: translate(80px, 60px); } }
+    @keyframes drift2 { to { transform: translate(-60px, -80px); } }
+
+    .page {
+      position: relative; z-index: 1;
+      width: 100%; max-width: 860px;
+      padding: 48px 24px 64px;
+      display: flex; flex-direction: column; align-items: center; gap: 36px;
+      text-align: center;
+    }
+
+    /* ── Logo ── */
+    .logo {
+      font-size: clamp(48px, 10vw, 80px);
+      font-weight: 900;
+      font-style: italic;
+      letter-spacing: 4px;
+      background: linear-gradient(100deg, #ff3d3d, #ff6a00, #cc44ff, #00ccff, #ff3d3d);
+      background-size: 300% auto;
+      -webkit-background-clip: text; background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 0 28px rgba(204,68,255,.4));
+      animation: logoFlow 8s linear infinite;
+    }
+    @keyframes logoFlow { to { background-position: 300% center; } }
+
+    .tagline {
+      font-size: clamp(15px, 2.5vw, 20px);
+      color: #b9a6ff;
+      max-width: 560px;
+      line-height: 1.6;
+    }
+
+    .credits { font-size: 13px; color: #7a6aaa; margin-top: -20px; }
+
+    /* ── Feature cards ── */
+    .features {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 16px;
+      width: 100%;
+    }
+    .feat {
+      background: rgba(14, 7, 34, 0.7);
+      border: 1px solid rgba(180,100,255,0.22);
+      border-radius: 16px;
+      padding: 22px 24px;
+      width: 240px;
+      text-align: left;
+      backdrop-filter: blur(10px);
+      transition: transform .25s, box-shadow .25s;
+    }
+    .feat:hover { transform: translateY(-4px); box-shadow: 0 12px 36px rgba(140,40,255,.2); }
+    .feat .icon { font-size: 28px; margin-bottom: 10px; }
+    .feat h3 { font-size: 15px; color: #fff; margin-bottom: 6px; }
+    .feat p { font-size: 13px; color: #9d8fc8; line-height: 1.5; }
+
+    /* ── Download button ── */
+    .download-wrap {
+      display: flex; flex-direction: column; align-items: center; gap: 12px;
+    }
+    .btn-download {
+      display: inline-flex; align-items: center; gap: 12px;
+      padding: 18px 40px;
+      border-radius: 999px;
+      font-size: 18px; font-weight: 700; color: #fff;
+      background: linear-gradient(135deg, #8a2be2, #ff6a00);
+      border: none; cursor: pointer; text-decoration: none;
+      box-shadow: 0 8px 32px rgba(170,60,255,.4);
+      transition: transform .25s, box-shadow .3s, filter .3s;
+      position: relative; overflow: hidden;
+    }
+    .btn-download::after {
+      content: "";
+      position: absolute; top: 0; left: -100%; width: 100%; height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,.15), transparent);
+      animation: shimmer 2.5s infinite;
+    }
+    @keyframes shimmer { to { left: 100%; } }
+    .btn-download:hover { transform: translateY(-3px) scale(1.03); filter: brightness(1.12); box-shadow: 0 14px 44px rgba(204,68,255,.5); }
+    .btn-download:active { transform: scale(.97); }
+
+    .btn-download .arrow { font-size: 22px; }
+
+    .dl-meta { font-size: 13px; color: #7a6aaa; }
+    .dl-meta a { color: #cc66ff; text-decoration: none; }
+    .dl-meta a:hover { text-decoration: underline; }
+
+    /* ── Steps ── */
+    .steps {
+      width: 100%; max-width: 640px;
+      background: rgba(14,7,34,0.6);
+      border: 1px solid rgba(180,100,255,0.18);
+      border-radius: 20px;
+      padding: 28px 32px;
+      text-align: left;
+      backdrop-filter: blur(10px);
+    }
+    .steps h2 {
+      font-size: 16px; letter-spacing: 2px; color: #cc44ff;
+      text-transform: uppercase; margin-bottom: 20px; text-align: center;
+    }
+    .step {
+      display: flex; align-items: flex-start; gap: 16px;
+      margin-bottom: 18px;
+    }
+    .step:last-child { margin-bottom: 0; }
+    .step-num {
+      flex: 0 0 32px; height: 32px; border-radius: 50%;
+      background: linear-gradient(135deg, #8a2be2, #cc44ff);
+      display: grid; place-items: center;
+      font-size: 14px; font-weight: 700; color: #fff;
+      box-shadow: 0 0 14px rgba(204,68,255,.4);
+    }
+    .step-body h4 { font-size: 14px; color: #fff; margin-bottom: 3px; }
+    .step-body p { font-size: 13px; color: #9d8fc8; line-height: 1.5; }
+    .step-body code {
+      background: rgba(0,0,0,.35); padding: 1px 6px;
+      border-radius: 5px; font-size: 12px; color: #c9fff0;
+    }
+
+    /* ── Requirements ── */
+    .reqs {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 10px;
+    }
+    .req-pill {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 7px 16px; border-radius: 999px; font-size: 13px;
+      background: rgba(255,255,255,.05);
+      border: 1px solid rgba(180,100,255,.22);
+      color: #c9c0df;
+    }
+
+    footer {
+      position: relative; z-index: 1;
+      padding: 20px; font-size: 12px; color: #4a3a6a;
+      text-align: center;
+    }
+    footer a { color: #7755aa; text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+
+    @media (max-width: 600px) {
+      .feat { width: 100%; }
+      .steps { padding: 20px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="page">
+
+    <div>
+      <h1 class="logo">MAD MAX</h1>
+      <p class="tagline">A private AI assistant that runs entirely on your Windows PC — powered by Qwen 2.5 via Ollama. No cloud, no subscriptions, no data leaving your machine.</p>
+      <p class="credits">Developed by Pranov</p>
+    </div>
+
+    <div class="features">
+      <div class="feat">
+        <div class="icon">🔒</div>
+        <h3>100% Private</h3>
+        <p>Everything runs locally. Your conversations never leave your computer.</p>
+      </div>
+      <div class="feat">
+        <div class="icon">⚡</div>
+        <h3>Qwen 2.5 (3B)</h3>
+        <p>Fast, capable model that runs on everyday hardware — no GPU required.</p>
+      </div>
+      <div class="feat">
+        <div class="icon">🖥️</div>
+        <h3>One-click launch</h3>
+        <p>Double-click the exe. It starts Ollama, loads the model, and opens in your browser automatically.</p>
+      </div>
+      <div class="feat">
+        <div class="icon">💻</div>
+        <h3>Built for coders</h3>
+        <p>Code snippets, CS questions, SQL, Git — Mad Max knows its stuff.</p>
+      </div>
+    </div>
+
+    <div class="download-wrap">
+      <a id="dlBtn" class="btn-download" href="https://github.com/pranovs2012-source/Max-AI/releases/latest/download/MadMax.exe" download>
+        <span class="arrow">⬇</span> Download for Windows
+      </a>
+      <p class="dl-meta">
+        Free &amp; open source ·
+        <a href="https://github.com/pranovs2012-source/Max-AI/releases" target="_blank" rel="noopener">All releases on GitHub ↗</a>
+      </p>
+    </div>
+
+    <div class="steps">
+      <h2>⚙ How to get started</h2>
+
+      <div class="step">
+        <div class="step-num">1</div>
+        <div class="step-body">
+          <h4>Install Ollama</h4>
+          <p>Download and run the installer from <a href="https://ollama.com/download" target="_blank" rel="noopener" style="color:#cc66ff;">ollama.com/download</a>. It only takes a minute.</p>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-num">2</div>
+        <div class="step-body">
+          <h4>Download Mad Max</h4>
+          <p>Click the button above to download <code>MadMax.exe</code>.</p>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-num">3</div>
+        <div class="step-body">
+          <h4>Run it</h4>
+          <p>Double-click <code>MadMax.exe</code>. It will start Ollama, pull the Qwen 2.5 model on first run, and open Mad Max in your browser.</p>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-num">4</div>
+        <div class="step-body">
+          <h4>Chat</h4>
+          <p>Ask anything. Code help, general knowledge, writing — Mad Max is ready.</p>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <p style="font-size:14px;color:#7a6aaa;margin-bottom:14px;">Requirements</p>
+      <div class="reqs">
+        <span class="req-pill">🪟 Windows 10 / 11</span>
+        <span class="req-pill">🧠 4 GB RAM minimum</span>
+        <span class="req-pill">💾 3 GB free disk space</span>
+        <span class="req-pill">🌐 Internet on first run (model download)</span>
+      </div>
+    </div>
+
+  </div>
+
+  <footer>
+    Made with ❤️ by Pranov ·
+    <a href="https://github.com/pranovs2012-source/Max-AI" target="_blank" rel="noopener">GitHub</a>
+  </footer>
+
+</body>
+</html>
